@@ -1,0 +1,8 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+av==17.1.0
+ctranslate2==4.9.2
+numpy==2.2.6
+torch==2.7.1+cpu
+torchaudio==2.7.1+cpu
+stable-ts[fw]==2.19.1
+faster-whisper==1.2.1

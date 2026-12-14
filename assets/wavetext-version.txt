@@ -1,0 +1,14 @@
+VSVersionInfo(
+    ffi=FixedFileInfo(filevers=(1, 0, 0, 0), prodvers=(1, 0, 0, 0)),
+    kids=[
+        StringFileInfo([StringTable('040904b0', [
+            StringStruct('FileDescription', 'WaveText'),
+            StringStruct('InternalName', 'WaveText'),
+            StringStruct('OriginalFilename', 'WaveText.exe'),
+            StringStruct('ProductName', 'WaveText'),
+            StringStruct('FileVersion', '1.0.0'),
+            StringStruct('ProductVersion', '1.0.0'),
+        ])]),
+        VarFileInfo([VarStruct('Translation', [1033, 1200])])
+    ],
+)
