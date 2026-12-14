@@ -7,6 +7,7 @@ import re
 import tempfile
 import unicodedata
 
+from i18n import tr
 
 COUNTDOWN_SECONDS = 3
 LONG_PAUSE_MS = 10_000
@@ -66,13 +67,13 @@ def parse_lyrics(text: str) -> list[Line]:
         if words:
             lines.append(Line(value, words))
     if not lines:
-        raise ValueError('Вставьте текст песни или откройте файл TXT.')
+        raise ValueError(tr('Вставьте текст песни или откройте файл TXT.'))
     return lines
 
 
 def time_ms(value: float) -> int:
     if not isfinite(value):
-        raise ValueError('Получена недопустимая метка времени.')
+        raise ValueError(tr('Получена недопустимая метка времени.'))
     return max(0, round(value * 1000))
 
 
@@ -95,7 +96,7 @@ def recover_timings(
 
     expected = ''.join(word.key for line in lines for word in line.words)
     if ''.join(rendered) != expected:
-        raise ValueError('Модель не смогла сопоставить весь текст. Проверьте язык и версию песни.')
+        raise ValueError(tr('Модель не смогла сопоставить весь текст. Проверьте язык и версию песни.'))
 
     marks, line_ends, weak_positions = [], [], set()
     cursor = 0
@@ -115,7 +116,7 @@ def recover_timings(
         line_ends.append(max(character_ends[line_start:cursor]))
     weak = TimingWarnings(weak_positions)
     if weak * 2 > sum(len(line.words) for line in lines):
-        raise ValueError('В записи не удалось найти время для большинства слов. Проверьте текст и язык или попробуйте более точную модель.')
+        raise ValueError(tr('В записи не удалось найти время для большинства слов. Проверьте текст и язык или попробуйте более точную модель.'))
     return marks, line_ends, weak
 
 
@@ -138,7 +139,7 @@ def format_stamp(milliseconds: int) -> str:
 def parse_stamp(stamp: str) -> int:
     match = re.fullmatch(r'(\d+):([0-5]\d)[.,](\d{1,3})', stamp.strip())
     if match is None:
-        raise ValueError('Введите время в формате 00:12.50.')
+        raise ValueError(tr('Введите время в формате 00:12.50.'))
     minutes, seconds, fraction = match.groups()
     return (int(minutes) * 60 + int(seconds)) * 1000 + int(fraction.ljust(3, '0'))
 
@@ -213,7 +214,7 @@ def read_lrc(path: Path) -> SavedLyrics:
                 rows.append((start, line, marks, has_words))
     rows.sort(key=lambda row: row[0])
     if not rows:
-        raise ValueError('В LRC нет строк с таймкодами.')
+        raise ValueError(tr('В LRC нет строк с таймкодами.'))
 
     lines, marks, ends, word_timed = [], [], [], []
     countdowns = {}

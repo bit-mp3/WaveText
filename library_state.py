@@ -95,6 +95,7 @@ class LibraryState:
         self.card_destination = None
         self.mark = None
         self.accent = None
+        self.ui_language = None
         self.folders: dict[Path, FolderState] = {}
         self.drafts = {}
         try:
@@ -108,6 +109,8 @@ class LibraryState:
             self.mark = data['mark']
         if isinstance(data.get('accent'), str):
             self.accent = data['accent']
+        if isinstance(data.get('ui_language'), str):
+            self.ui_language = data['ui_language']
         for folder, record in _entries(data.get('folders')):
             path = _absolute_path(folder)
             if path is None or not isinstance(record, dict):
@@ -137,6 +140,7 @@ class LibraryState:
             'card_destination': str(self.card_destination) if self.card_destination else None,
             'mark': self.mark,
             'accent': self.accent,
+            'ui_language': self.ui_language,
             'folders': {
                 str(folder): {'track': str(state.track) if state.track else None, 'position': state.position,
                               'filter': state.filter, 'outcomes': {str(p): result for p, result in state.outcomes.items()}}

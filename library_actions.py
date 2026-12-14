@@ -11,6 +11,7 @@ import unicodedata
 
 from av.error import FFmpegError
 
+from i18n import tr
 from audio_engine import AUDIO_EXTENSIONS, check_audio, read_track_details
 from batch import FolderSong, inspect_folder, walk_music_files
 from lyrics import read_lrc
@@ -117,7 +118,7 @@ def audit_card(folder: Path, stop, progress) -> AuditReport:
     rows = []
 
     def scan_error(error):
-        rows.append(AuditRow('Нет доступа', Path(error.filename or folder), str(error)))
+        rows.append(AuditRow(tr('Нет доступа'), Path(error.filename or folder), str(error)))
 
     folder = folder.resolve(strict=True)
     audio, subtitles = [], []
@@ -132,25 +133,25 @@ def audit_card(folder: Path, stop, progress) -> AuditReport:
     for index, path in enumerate(audio, 1):
         if stop.is_set():
             break
-        progress(f'Проверка аудио {index} из {len(audio)}. {path.name}')
+        progress(tr('Проверка аудио {0} из {1}. {2}', index, len(audio), path.name))
         if _sidecar_key(path) not in lrc_keys:
-            rows.append(AuditRow('Без LRC', path))
+            rows.append(AuditRow(tr('Без LRC'), path))
         try:
             check_audio(path, stop)
         except (FFmpegError, OSError, ValueError) as error:
-            rows.append(AuditRow('Ошибка аудио', path, str(error)))
+            rows.append(AuditRow(tr('Ошибка аудио'), path, str(error)))
     for index, path in enumerate(subtitles, 1):
         if stop.is_set():
             break
-        progress(f'Проверка LRC {index} из {len(subtitles)}. {path.name}')
+        progress(tr('Проверка LRC {0} из {1}. {2}', index, len(subtitles), path.name))
         if _sidecar_key(path) not in audio_keys:
-            rows.append(AuditRow('LRC без аудио', path))
+            rows.append(AuditRow(tr('LRC без аудио'), path))
         try:
             read_lrc(path)
         except (OSError, UnicodeError, ValueError) as error:
-            rows.append(AuditRow('Ошибка LRC', path, str(error)))
-    summary = f'Аудиофайлов: {len(audio)}. LRC: {len(subtitles)}. '
-    summary += f'Замечаний: {len(rows)}.' if rows else 'Замечаний нет.'
+            rows.append(AuditRow(tr('Ошибка LRC'), path, str(error)))
+    summary = tr('Аудиофайлов: {0}. LRC: {1}. ', len(audio), len(subtitles))
+    summary += tr('Замечаний: {0}.', len(rows)) if rows else tr('Замечаний нет.')
     return AuditReport(summary, rows)
 
 
@@ -159,7 +160,7 @@ def _hash_audio(path: Path, size: int, stop):
     with path.open('rb') as audio:
         before = os.fstat(audio.fileno())
         if before.st_size != size:
-            raise ValueError('Размер файла изменился, повторите поиск.')
+            raise ValueError(tr('Размер файла изменился, повторите поиск.'))
         while chunk := audio.read(1024 * 1024):
             if stop.is_set():
                 return None
@@ -167,7 +168,7 @@ def _hash_audio(path: Path, size: int, stop):
         after = path.stat()
         if (not os.path.samestat(before, after) or before.st_size != after.st_size
                 or before.st_mtime_ns != after.st_mtime_ns):
-            raise ValueError('Файл изменился, повторите поиск.')
+            raise ValueError(tr('Файл изменился, повторите поиск.'))
     return digest.digest()
 
 
@@ -176,7 +177,7 @@ def find_duplicates(folders, stop, progress) -> AuditReport:
     errors = []
 
     def scan_error(path, error):
-        errors.append(AuditRow('Не проверено', path, str(error)))
+        errors.append(AuditRow(tr('Не проверено'), path, str(error)))
 
     for song, folder in _library_songs(folders, stop, scan_error):
         try:
@@ -191,7 +192,7 @@ def find_duplicates(folders, stop, progress) -> AuditReport:
     for index, (size, song, folder) in enumerate(compared, 1):
         if stop.is_set():
             break
-        progress(f'Сравнение файлов {index} из {len(compared)}. {song.audio.name}')
+        progress(tr('Сравнение файлов {0} из {1}. {2}', index, len(compared), song.audio.name))
         try:
             checksum = _hash_audio(song.audio, size, stop)
         except (OSError, ValueError) as error:
@@ -200,12 +201,12 @@ def find_duplicates(folders, stop, progress) -> AuditReport:
         if checksum is not None:
             matches[checksum].append((song, folder))
     groups = [items for items in matches.values() if len(items) > 1]
-    rows = [AuditRow(f'Группа {index}', song.audio, 'Есть LRC' if song.lrc else 'Без LRC', folder)
+    rows = [AuditRow(tr('Группа {0}', index), song.audio, tr('Есть LRC') if song.lrc else tr('Без LRC'), folder)
             for index, group in enumerate(groups, 1)
             for song, folder in sorted(group, key=lambda member: str(member[0].audio).casefold())]
-    summary = f'Групп точных дублей: {len(groups)}. Файлов в группах: {len(rows)}.'
+    summary = tr('Групп точных дублей: {0}. Файлов в группах: {1}.', len(groups), len(rows))
     if errors:
-        summary += f' Не проверено: {len(errors)}.'
+        summary += tr(' Не проверено: {0}.', len(errors))
     return AuditReport(summary, rows + errors)
 
 
@@ -247,14 +248,14 @@ def _copy_track(track: CopyTrack, destination: Path) -> bool:
     if track.lrc is not None:
         files.append((track.lrc, lrc))
     if any(not target.resolve().is_relative_to(destination) for target in (audio, lrc)):
-        raise CopyConflict('Папка назначения ведёт за пределы выбранной папки.')
+        raise CopyConflict(tr('Папка назначения ведёт за пределы выбранной папки.'))
     if track.lrc is None and (lrc.exists() or lrc.is_symlink()):
-        raise CopyConflict('В папке назначения уже есть одноимённый LRC.')
+        raise CopyConflict(tr('В папке назначения уже есть одноимённый LRC.'))
     pending = []
     for source, target in files:
         if target.exists() or target.is_symlink():
             if not target.is_file() or not _same_contents(source, target):
-                raise CopyConflict(f'Уже есть другой файл «{target.name}».')
+                raise CopyConflict(tr('Уже есть другой файл «{0}».', target.name))
         else:
             pending.append((source, target))
     if not pending:
@@ -315,9 +316,9 @@ def _validate_music_files(items, folder):
     for item in items:
         name = item.song.audio.name
         if item.shared:
-            notes.append(f'{name}: один TXT или LRC подходит нескольким песням.')
+            notes.append(tr('{0}: один TXT или LRC подходит нескольким песням.', name))
         elif current.get(item.song.audio) != item:
-            notes.append(f'{name}: файлы изменились. Обновите список.')
+            notes.append(tr('{0}: файлы изменились. Обновите список.', name))
         else:
             valid.append(item)
     return valid, notes
@@ -333,7 +334,7 @@ def _move_music_files(files, destination):
             latest = source.stat()
             if (not os.path.samestat(original, latest) or original.st_size != latest.st_size
                     or original.st_mtime_ns != latest.st_mtime_ns):
-                raise OSError('Исходный файл изменился во время копирования.')
+                raise OSError(tr('Исходный файл изменился во время копирования.'))
             with NamedTemporaryFile(dir=source.parent, prefix='.stroki-move-', suffix='.tmp', delete=False) as handle:
                 temporary = Path(handle.name)
             try:
@@ -354,7 +355,7 @@ def _move_music_files(files, destination):
             except OSError:
                 recovery.append(str(temporary))
         if recovery:
-            raise OSError(f'{error} Копии сохранены в папке назначения. Временные файлы: {", ".join(recovery)}.') from error
+            raise OSError(tr('{0} Копии сохранены в папке назначения. Временные файлы: {1}.', error, ", ".join(recovery))) from error
         _remove_published(published)
         raise
     remaining = []
@@ -369,7 +370,7 @@ def _move_music_files(files, destination):
 def move_music(items, folder, destination, progress):
     folder, destination = folder.resolve(strict=True), destination.resolve(strict=True)
     if folder == destination:
-        return MusicChange({}, ['Выберите другую папку назначения.'])
+        return MusicChange({}, [tr('Выберите другую папку назначения.')])
     valid, notes = _validate_music_files(items, folder)
     changes = {}
     with os.scandir(destination) as listing:
@@ -380,7 +381,7 @@ def move_music(items, folder, destination, progress):
         key = _sidecar_key(source)[1]
         progress(index, len(valid), source)
         if key in occupied:
-            notes.append(f'{source.name}: в папке назначения есть файл с таким именем.')
+            notes.append(tr('{0}: в папке назначения есть файл с таким именем.', source.name))
             continue
         try:
             remaining = _move_music_files(item.files, destination)
@@ -390,13 +391,13 @@ def move_music(items, folder, destination, progress):
             changes[source] = destination / source.name
             occupied.add(key)
             if remaining:
-                notes.append(f'{source.name}: остались временные копии {", ".join(remaining)}.')
+                notes.append(tr('{0}: остались временные копии {1}.', source.name, ", ".join(remaining)))
     return MusicChange(changes, notes)
 
 
 def _windows_recycle(files, hwnd):
     if os.name != 'nt':
-        raise OSError('Корзина Windows недоступна на этой системе.')
+        raise OSError(tr('Корзина Windows недоступна на этой системе.'))
 
     class ShellOperation(ctypes.Structure):
         _fields_ = [('hwnd', ctypes.c_void_p), ('function', ctypes.c_uint), ('source', ctypes.c_wchar_p),
@@ -412,7 +413,7 @@ def _windows_recycle(files, hwnd):
     ole = ctypes.windll.ole32
     status = ole.OleInitialize(None)
     if status < 0:
-        raise OSError('Не удалось открыть корзину Windows.')
+        raise OSError(tr('Не удалось открыть корзину Windows.'))
     try:
         result = invoke(ctypes.byref(operation))
     finally:
@@ -428,11 +429,11 @@ def recycle_music(items, folder, hwnd):
     result, aborted = _windows_recycle(files, hwnd)
     changes = {item.song.audio: None for item in valid if not item.song.audio.exists()}
     if result or aborted or len(changes) != len(valid):
-        notes.append('Windows пропустила часть файлов или операция была отменена.')
+        notes.append(tr('Windows пропустила часть файлов или операция была отменена.'))
     for item in valid:
         deleted = [path for path in item.files if not path.exists()]
         if deleted and len(deleted) != len(item.files):
-            notes.append(f'{item.song.audio.name}: удалена только часть связанных файлов.')
+            notes.append(tr('{0}: удалена только часть связанных файлов.', item.song.audio.name))
     return MusicChange(changes, notes)
 
 
@@ -446,7 +447,7 @@ def copy_tracks(tracks: list[CopyTrack], destination: Path, progress) -> tuple[C
         progress(index, len(tracks), track)
         try:
             if slots[str(track.relative.with_suffix('.lrc')).casefold()] != 1:
-                raise CopyConflict('У нескольких выбранных треков совпадает имя LRC.')
+                raise CopyConflict(tr('У нескольких выбранных треков совпадает имя LRC.'))
             if _copy_track(track, destination):
                 counts['copied'] += 1
             else:

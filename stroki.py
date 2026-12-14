@@ -10,6 +10,7 @@ import tempfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+from i18n import Choice, UI_LANGUAGES, localized_note, relabel_controls, set_language, system_language, tr
 from audio_engine import (AUDIO_EXTENSIONS, COVER_SIZE, Aligner, Playback, prepare_audio,
                           read_cover, read_track_details, track_label)
 from batch import SONG_LABELS, BatchOptions, BatchReport, FolderSong, inspect_folder, process_folder
@@ -97,23 +98,28 @@ class Studio:
         self.library_names = {}
         self.cover_stop = Event()
         self.library_session = LibraryState(state_path if state_path is not None else default_state_path())
+        saved_ui = self.library_session.ui_language
+        self.ui_language = saved_ui if saved_ui in UI_LANGUAGES else (
+            'ru' if self.library_session.path.is_file() else system_language())
+        self.library_session.ui_language = self.ui_language
+        set_language(self.ui_language)
         self.library_drafts = self.library_session.drafts
         self.folder_choices = []
-        self.folder_choice = tk.StringVar(value='Папки с музыкой')
-        self.library_title = tk.StringVar(value='Треков: 0')
-        self.library_status = tk.StringVar(value='Все статусы')
+        self.folder_choice = tk.StringVar(value=tr('Папки с музыкой'))
+        self.library_title = tk.StringVar(value=tr('Треков: 0'))
+        self.library_status = Choice(root, STATUS_FILTERS, 'Все статусы')
         self.library_detail = tk.StringVar()
-        self.library_selection = tk.StringVar(value='Нет выделения')
+        self.library_selection = tk.StringVar(value=tr('Нет выделения'))
         self.last_preview = None
-        self.track_name = tk.StringVar(value='Аудиофайл не выбран')
+        self.track_name = tk.StringVar(value=tr('Аудиофайл не выбран'))
         self.time_display = tk.StringVar(value='00:00.00 / 00:00.00')
-        self.language = tk.StringVar(value='Русский')
-        self.model = tk.StringVar(value='Быстрая')
+        self.language = Choice(root, LANGUAGES, 'Русский')
+        self.model = Choice(root, MODELS, 'Быстрая')
         self.format = tk.StringVar(value='words')
         self.countdown_enabled = tk.BooleanVar(value=True)
         self.batch_online_enabled = tk.BooleanVar(value=True)
         self.edit_time = tk.StringVar()
-        self.status = tk.StringVar(value='Откройте аудиофайл или выберите папку с музыкой.')
+        self.status = tk.StringVar(value=tr('Откройте аудиофайл или выберите папку с музыкой.'))
         palette = self.library_session.accent
         self.palette = palette if palette in PALETTES else 'mint'
         self.accent = PALETTES[self.palette][1]
@@ -166,7 +172,7 @@ class Studio:
         self.library_session.mark = key
         self._remember_library()
         if self._save_library():
-            self.status.set(f'Значок окна сохранён. Выбран вариант «{MARKS[key]}».')
+            self.status.set(tr('Значок окна сохранён. Выбран вариант «{0}».', tr(MARKS[key])))
 
     def _change_accent(self, palette):
         if palette == self.palette:
@@ -190,7 +196,54 @@ class Studio:
         self.library_session.accent = palette
         self._remember_library()
         if self._save_library():
-            self.status.set(f'Цвет интерфейса и значка окна сохранён. Выбран цвет «{label}».')
+            self.status.set(tr('Цвет интерфейса и значка окна сохранён. Выбран цвет «{0}».', tr(label)))
+
+    def _change_language(self, _event=None):
+        code = tuple(UI_LANGUAGES)[self.ui_menu.current()]
+        if code == self.ui_language:
+            return
+        previous = self.ui_language
+        self.ui_language = self.library_session.ui_language = code
+        set_language(code)
+        relabel_controls(self.root, previous)
+        self.language.refresh(self.language_menu, self.tracks.menus[0])
+        self.model.refresh(self.model_menu, self.tracks.menus[1])
+        self.library_status.refresh(self.status_filter)
+        if not self.folder_choices:
+            self.folder_choice.set(tr('Папки с музыкой'))
+        if not self._active_audio():
+            self.track_name.set(tr('Аудиофайл не выбран'))
+        for path, song in self.library.items():
+            self.library_tree.set(str(path), 'state', tr(SONG_LABELS[song.state]))
+            if self.tracks.built:
+                self.tracks._paint(path)
+        if self.manager is not None:
+            self.manager.refresh_language()
+        if self.library_selected in self.library:
+            self._show_song_detail(self.library[self.library_selected])
+        else:
+            self.library_detail.set(tr('Выберите песню.') if self.library else '')
+        self._refresh_counts()
+        self._controls()
+        self._show_preview()
+        if self.operation_notes:
+            self.operation_report.configure(text=tr('Замечания ({0})', len(self.operation_notes)))
+        if self.batch_stop is not None:
+            self._update_batch_progress()
+        self._remember_library()
+        if self._save_library():
+            if self.batch_stop is not None and self.batch_pause.is_set():
+                self.status.set(tr('Очередь на паузе. Начатые задачи завершатся.'))
+            else:
+                self.status.set(tr('Язык интерфейса изменён.'))
+
+    def _refresh_counts(self):
+        count = len(self.library_tree.selection())
+        total = len(self.library)
+        visible = len(self.library_tree.get_children())
+        self.library_selection.set(tr('Выбрано: {0}', count) if count else tr('Нет выделения'))
+        self.library_title.set(tr('Треков: {0}', total) if STATUS_FILTERS[self.library_status.get()] is None
+                               else tr('Показано: {0} из {1}', visible, total))
 
     def _layout(self):
         shell = ttk.Frame(self.root, padding=(16, 10, 16, 9))
@@ -206,16 +259,16 @@ class Studio:
         self._set_mark(self.library_session.mark if self.library_session.mark in MARKS else '4-Sync')
         self.mark_panel = ttk.Frame(shell, padding=12, style='Surface.TFrame')
         self.mark_buttons = {}
-        ttk.Label(self.mark_panel, text='Значок окна', font=(TYPE, 11, 'bold'),
+        ttk.Label(self.mark_panel, text=tr('Значок окна'), font=(TYPE, 11, 'bold'),
                   style='Panel.TLabel').pack(anchor='w', pady=(0, 7))
         symbols = ttk.Frame(self.mark_panel, style='Panel.TFrame')
         symbols.pack(fill='x')
         for key, label in MARKS.items():
-            button = ttk.Button(symbols, text=label, image=self.marks_ui[key], compound='top',
+            button = ttk.Button(symbols, text=tr(label), image=self.marks_ui[key], compound='top',
                                 command=lambda choice=key: self._change_mark(choice), width=9)
             button.pack(side='left', padx=3)
             self.mark_buttons[key] = button
-        ttk.Label(self.mark_panel, text='Цвет интерфейса', font=(TYPE, 11, 'bold'),
+        ttk.Label(self.mark_panel, text=tr('Цвет интерфейса'), font=(TYPE, 11, 'bold'),
                   style='Panel.TLabel').pack(anchor='w', pady=(12, 7))
         colors = ttk.Frame(self.mark_panel, style='Panel.TFrame')
         colors.pack(fill='x')
@@ -223,7 +276,7 @@ class Studio:
         for key, (label, color) in PALETTES.items():
             swatch = tk.PhotoImage(master=self.root, width=36, height=5)
             swatch.put(color, to=(0, 0, 36, 5))
-            button = ttk.Button(colors, text=label, image=swatch, compound='top', width=9,
+            button = ttk.Button(colors, text=tr(label), image=swatch, compound='top', width=9,
                                 style='Folder.TButton' if key == self.palette else 'TButton',
                                 command=lambda choice=key: self._change_accent(choice))
             button.swatch = swatch
@@ -231,20 +284,24 @@ class Studio:
             self.color_buttons[key] = button
         self.root.bind('<ButtonPress-1>', self._outside_marks, add='+')
         self.root.bind('<Escape>', lambda _: self._hide_marks() if self.mark_panel.winfo_ismapped() else None, add='+')
-        self.editor_button = ttk.Button(header, text='Редактор', style='Current.TButton',
+        self.editor_button = ttk.Button(header, text=tr('Редактор'), style='Current.TButton',
                                         command=lambda: self._show_mode(False))
         self.editor_button.pack(side='left')
-        self.track_button = ttk.Button(header, text='Треки', style='Nav.TButton',
+        self.track_button = ttk.Button(header, text=tr('Треки'), style='Nav.TButton',
                                        command=lambda: self._show_mode(False, tracks=True))
         self.track_button.pack(side='left', padx=4)
-        self.music_button = ttk.Button(header, text='Файлы', style='Nav.TButton',
+        self.music_button = ttk.Button(header, text=tr('Файлы'), style='Nav.TButton',
                                        command=lambda: self._show_mode(True))
         self.music_button.pack(side='left', padx=4)
-        self.card_check = ttk.Button(header, text='Проверить карту', style='Top.TButton', command=self.check_card)
+        self.card_check = ttk.Button(header, text=tr('Проверить карту'), style='Top.TButton', command=self.check_card)
         self.card_check.pack(side='right')
-        self.appearance = ttk.Button(header, text='Оформление', style='Nav.TButton',
+        self.appearance = ttk.Button(header, text=tr('Оформление'), style='Nav.TButton',
                                      command=lambda: self._choose_mark(self.appearance))
-        self.appearance.pack(side='right', padx=8)
+        self.appearance.pack(side='right', padx=5)
+        self.ui_menu = ttk.Combobox(header, values=tuple(UI_LANGUAGES.values()), state='readonly', width=9)
+        self.ui_menu.set(UI_LANGUAGES[self.ui_language])
+        self.ui_menu.pack(side='right', padx=(3, 0))
+        self.ui_menu.bind('<<ComboboxSelected>>', self._change_language)
 
         self.content = ttk.Frame(shell)
         self.content.pack(fill='both', expand=True)
@@ -271,25 +328,25 @@ class Studio:
                                      font=(TYPE, 12, 'bold'), width=1)
         self.track_label.grid(row=0, column=1, sticky='ew', padx=10)
         self.track_label.bind('<Configure>', self._fit_name)
-        self.open_audio = ttk.Button(track_bar, text='Открыть аудио', command=self.choose_audio)
+        self.open_audio = ttk.Button(track_bar, text=tr('Открыть аудио'), command=self.choose_audio)
         self.open_audio.grid(row=0, column=2)
-        self.tracks = TrackPanel(self.content, self, LANGUAGES, MODELS)
+        self.tracks = TrackPanel(self.content, self)
         self._layout_player(shell)
         self.tabs = ttk.Notebook(editor)
         self.tabs.pack(fill='both', expand=True)
         self.tabs.enable_traversal()
         source = self.text_tab = ttk.Frame(self.tabs, padding=(0, 10, 0, 0), style='Panel.TFrame')
         result = self.timing_tab = ttk.Frame(self.tabs, padding=(0, 10, 0, 0), style='Panel.TFrame')
-        self.tabs.add(source, text='Текст песни')
-        self.tabs.add(result, text='Таймкоды')
+        self.tabs.add(source, text=tr('Текст песни'))
+        self.tabs.add(result, text=tr('Таймкоды'))
 
         source_top = ttk.Frame(source, style='Panel.TFrame')
         source_top.pack(fill='x', pady=(0, 9))
-        self.open_text = ttk.Button(source_top, text='Открыть TXT', command=self.choose_text)
+        self.open_text = ttk.Button(source_top, text=tr('Открыть TXT'), command=self.choose_text)
         self.open_text.pack(side='left')
-        self.find_text = ttk.Button(source_top, text='Найти онлайн', command=self.find_online_text)
+        self.find_text = ttk.Button(source_top, text=tr('Найти онлайн'), command=self.find_online_text)
         self.find_text.pack(side='left', padx=6)
-        self.compare_text = ttk.Button(source_top, text='Сравнить', command=self.compare_online_text)
+        self.compare_text = ttk.Button(source_top, text=tr('Сравнить'), command=self.compare_online_text)
         self.compare_text.pack(side='left')
         text_box = ttk.Frame(source, style='Panel.TFrame')
         text_box.pack(fill='both', expand=True)
@@ -308,27 +365,27 @@ class Studio:
 
         settings = ttk.Frame(source, style='Panel.TFrame')
         settings.pack(fill='x', pady=(10, 9))
-        ttk.Label(settings, text='Язык', style='PanelMuted.TLabel').pack(side='left', padx=(0, 5))
-        self.language_menu = ttk.Combobox(settings, textvariable=self.language, values=tuple(LANGUAGES), width=11,
+        ttk.Label(settings, text=tr('Язык'), style='PanelMuted.TLabel').pack(side='left', padx=(0, 5))
+        self.language_menu = ttk.Combobox(settings, textvariable=self.language, values=self.language.labels, width=11,
                                           state='readonly')
         self.language_menu.pack(side='left', padx=(0, 9))
-        ttk.Label(settings, text='Модель', style='PanelMuted.TLabel').pack(side='left', padx=(0, 5))
-        self.model_menu = ttk.Combobox(settings, textvariable=self.model, values=tuple(MODELS), width=8,
+        ttk.Label(settings, text=tr('Модель'), style='PanelMuted.TLabel').pack(side='left', padx=(0, 5))
+        self.model_menu = ttk.Combobox(settings, textvariable=self.model, values=self.model.labels, width=8,
                                        state='readonly')
         self.model_menu.pack(side='left')
-        self.align = ttk.Button(source, text='Синхронизировать трек', style='Action.TButton', command=self.start_alignment)
+        self.align = ttk.Button(source, text=tr('Синхронизировать трек'), style='Action.TButton', command=self.start_alignment)
         self.align.pack(fill='x')
 
         result_top = ttk.Frame(result, style='Panel.TFrame')
         result_top.pack(fill='x', pady=(0, 7))
-        self.countdown = ttk.Checkbutton(result_top, text='Отсчёт перед вокалом',
+        self.countdown = ttk.Checkbutton(result_top, text=tr('Отсчёт перед вокалом'),
                                          variable=self.countdown_enabled, command=self._show_preview)
         self.countdown.pack(side='left')
         table = ttk.Frame(result, style='Panel.TFrame')
         table.pack(fill='both', expand=True)
         self.tree = ttk.Treeview(table, columns=('time',), selectmode='browse', height=4)
-        self.tree.heading('#0', text='Строка или слово', anchor='w')
-        self.tree.heading('time', text='Начало', anchor='e')
+        self.tree.heading('#0', text=tr('Строка или слово'), anchor='w')
+        self.tree.heading('time', text=tr('Начало'), anchor='e')
         self.tree.column('#0', width=225, minwidth=115)
         self.tree.column('time', width=83, minwidth=83, stretch=False, anchor='e')
         self.tree.tag_configure('weak_timing', foreground='#ff9f9f')
@@ -343,32 +400,32 @@ class Studio:
 
         edit_bar = ttk.Frame(result, style='Panel.TFrame')
         edit_bar.pack(fill='x', pady=(8, 4))
-        ttk.Label(edit_bar, text='Время', style='PanelMuted.TLabel').pack(side='left', padx=(0, 6))
+        ttk.Label(edit_bar, text=tr('Время'), style='PanelMuted.TLabel').pack(side='left', padx=(0, 6))
         self.timestamp = ttk.Entry(edit_bar, textvariable=self.edit_time, width=10, font=(MONO, 10))
         self.timestamp.pack(side='left', padx=(0, 6))
         self.timestamp.bind('<Return>', self.apply_time)
-        self.apply = ttk.Button(edit_bar, text='Применить', command=self.apply_time)
+        self.apply = ttk.Button(edit_bar, text=tr('Применить'), command=self.apply_time)
         self.apply.pack(side='left')
-        self.from_audio = ttk.Button(edit_bar, text='С позиции', command=self.set_from_audio)
+        self.from_audio = ttk.Button(edit_bar, text=tr('С позиции'), command=self.set_from_audio)
         self.from_audio.pack(side='left', padx=(6, 0))
 
         exports = ttk.Frame(result, style='Panel.TFrame')
         exports.pack(fill='x', pady=(3, 0))
-        self.by_word = ttk.Radiobutton(exports, text='По словам', variable=self.format, value='words')
+        self.by_word = ttk.Radiobutton(exports, text=tr('По словам'), variable=self.format, value='words')
         self.by_word.pack(side='left', padx=(0, 9))
-        self.by_line = ttk.Radiobutton(exports, text='По строкам', variable=self.format, value='lines')
+        self.by_line = ttk.Radiobutton(exports, text=tr('По строкам'), variable=self.format, value='lines')
         self.by_line.pack(side='left')
-        self.save = ttk.Button(exports, text='Сохранить LRC', style='Action.TButton', command=self.export)
+        self.save = ttk.Button(exports, text=tr('Сохранить LRC'), style='Action.TButton', command=self.export)
         self.save.pack(side='right')
 
         footer = ttk.Frame(shell)
         footer.pack(fill='x', pady=(9, 0))
         self.job_status = ttk.Frame(footer)
         self.job_status.pack(side='right')
-        self.operation_report = ttk.Button(self.job_status, text='Замечания', command=self._show_operation_notes)
+        self.operation_report = ttk.Button(self.job_status, text=tr('Замечания'), command=self._show_operation_notes)
         self.progress = ttk.Progressbar(self.job_status, mode='indeterminate', length=75)
-        self.pause_batch = ttk.Button(self.job_status, text='Пауза', command=self.toggle_batch_pause)
-        self.stop_batch = ttk.Button(self.job_status, text='Остановить после трека', command=self.cancel_batch)
+        self.pause_batch = ttk.Button(self.job_status, text=tr('Пауза'), command=self.toggle_batch_pause)
+        self.stop_batch = ttk.Button(self.job_status, text=tr('Остановить после трека'), command=self.cancel_batch)
         self.status_label = ttk.Label(footer, textvariable=self.status, style='Muted.TLabel', width=1)
         self.status_label.pack(side='left', fill='x', expand=True)
 
@@ -377,7 +434,7 @@ class Studio:
         transport.pack(fill='x', pady=(11, 0))
         row = ttk.Frame(transport, style='Panel.TFrame')
         row.pack(fill='x')
-        self.play = ttk.Button(row, text='Слушать', style='Action.TButton', width=9, command=self.toggle_play)
+        self.play = ttk.Button(row, text=tr('Слушать'), style='Action.TButton', width=9, command=self.toggle_play)
         self.play.pack(side='left')
         ttk.Label(row, textvariable=self.time_display, style='PanelMuted.TLabel',
                   font=(MONO, 11)).pack(side='right')
@@ -409,14 +466,14 @@ class Studio:
         self.sidebar.grid(row=0, column=0, sticky='nsew', padx=(0, 11))
         top = ttk.Frame(self.sidebar, style='Panel.TFrame')
         top.pack(fill='x', pady=(0, 10))
-        ttk.Label(top, text='Медиатека', style='Panel.TLabel', font=(TYPE, 15, 'bold')).pack(side='left')
-        self.browse_folder = ttk.Button(top, text='Открыть папку', style='Folder.TButton',
+        ttk.Label(top, text=tr('Медиатека'), style='Panel.TLabel', font=(TYPE, 15, 'bold')).pack(side='left')
+        self.browse_folder = ttk.Button(top, text=tr('Открыть папку'), style='Folder.TButton',
                                         command=lambda: self.choose_folder(run_batch=False))
         self.browse_folder.pack(side='right')
         ttk.Label(top, textvariable=self.library_title, style='PanelMuted.TLabel').pack(side='left', padx=10)
         filters = ttk.Frame(self.sidebar, style='Panel.TFrame')
         filters.pack(fill='x', pady=(0, 7))
-        self.status_filter = ttk.Combobox(filters, textvariable=self.library_status, values=tuple(STATUS_FILTERS),
+        self.status_filter = ttk.Combobox(filters, textvariable=self.library_status, values=self.library_status.labels,
                                          state='readonly', width=16)
         self.status_filter.pack(side='right')
         self.status_filter.bind('<<ComboboxSelected>>', self._filter_library)
@@ -425,17 +482,17 @@ class Studio:
         self.folder_menu.bind('<<ComboboxSelected>>', self._switch_library_folder)
         tools = ttk.Frame(self.sidebar, style='Panel.TFrame')
         tools.pack(fill='x', pady=(0, 9))
-        self.search_library = ttk.Button(tools, text='Поиск', command=self.show_library_search)
+        self.search_library = ttk.Button(tools, text=tr('Поиск'), command=self.show_library_search)
         self.search_library.pack(side='left')
-        self.duplicates = ttk.Button(tools, text='Дубли', command=self.show_duplicates)
+        self.duplicates = ttk.Button(tools, text=tr('Дубли'), command=self.show_duplicates)
         self.duplicates.pack(side='left', padx=6)
-        self.batch_online = ttk.Checkbutton(tools, text='Текст из сети', variable=self.batch_online_enabled)
+        self.batch_online = ttk.Checkbutton(tools, text=tr('Текст из сети'), variable=self.batch_online_enabled)
         self.batch_online.pack(side='left')
-        self.open_folder = ttk.Button(tools, text='Обработать папку', command=self.choose_folder)
+        self.open_folder = ttk.Button(tools, text=tr('Обработать папку'), command=self.choose_folder)
         self.open_folder.pack(side='right')
         self.library_tree = ttk.Treeview(self.sidebar, columns=('state',), selectmode='extended', height=4)
-        self.library_tree.heading('#0', text='Песня', anchor='w')
-        self.library_tree.heading('state', text='Статус', anchor='w')
+        self.library_tree.heading('#0', text=tr('Песня'), anchor='w')
+        self.library_tree.heading('state', text=tr('Статус'), anchor='w')
         self.library_tree.column('#0', width=200, minwidth=120)
         self.library_tree.column('state', width=132, minwidth=105, stretch=False)
         self.library_tree.tag_configure('saved', foreground=self.accent)
@@ -452,16 +509,16 @@ class Studio:
         self.library_detail.trace_add('write', self._fit_detail)
         select = ttk.Frame(footer, style='Panel.TFrame')
         select.pack(fill='x', pady=(4, 6))
-        self.select_library_all = ttk.Button(select, text='Выделить все', command=self.select_all_visible)
+        self.select_library_all = ttk.Button(select, text=tr('Выделить все'), command=self.select_all_visible)
         self.select_library_all.pack(side='right')
-        self.clear_selected = ttk.Button(select, text='Снять', command=self._clear_selection)
+        self.clear_selected = ttk.Button(select, text=tr('Снять'), command=self._clear_selection)
         self.clear_selected.pack(side='right', padx=6)
         ttk.Label(select, textvariable=self.library_selection, style='PanelMuted.TLabel').pack(side='left')
         actions = ttk.Frame(footer, style='Panel.TFrame')
         actions.pack(fill='x')
-        self.copy_selected = ttk.Button(actions, text='Копировать на карту', style='Folder.TButton', command=self.review_card_copy)
+        self.copy_selected = ttk.Button(actions, text=tr('Копировать на карту'), style='Folder.TButton', command=self.review_card_copy)
         self.copy_selected.pack(side='right', padx=(6, 0))
-        self.sync_selected = ttk.Button(actions, text='Создать LRC', command=self.start_selected_batch)
+        self.sync_selected = ttk.Button(actions, text=tr('Создать LRC'), command=self.start_selected_batch)
         self.sync_selected.pack(side='left', fill='x', expand=True)
         scroll = ttk.Scrollbar(self.sidebar, orient='vertical', command=self.library_tree.yview)
         self.library_tree.configure(yscrollcommand=scroll.set)
@@ -523,14 +580,14 @@ class Studio:
         has_text = bool(self.text.get('1.0', 'end-1c').strip())
         visible = bool(self.library_tree.get_children())
         count = len(self.library_tree.selection())
-        self.sync_selected.configure(text=f'Создать LRC ({count})' if count else 'Создать LRC')
-        self.copy_selected.configure(text='Копировать на карту' if count else 'Все видимые на карту')
+        self.sync_selected.configure(text=tr('Создать LRC ({0})', count) if count else tr('Создать LRC'))
+        self.copy_selected.configure(text=tr('Копировать на карту') if count else tr('Все видимые на карту'))
         if visible:
             self.empty_library.place_forget()
         else:
-            hint = ('Нет песен с этим статусом' if self.library else
-                    'Откройте папку с музыкой' if self.library_folder is None else
-                    'Идёт поиск песен…' if self.busy else 'Нет доступных песен')
+            hint = (tr('Нет песен с этим статусом') if self.library else
+                    tr('Откройте папку с музыкой') if self.library_folder is None else
+                    tr('Идёт поиск песен…') if self.busy else tr('Нет доступных песен'))
             self.empty_library.configure(text=hint)
             self.empty_library.place(relx=.5, rely=.55, anchor='center')
         for widget, enabled in ((self.open_audio, unlocked), (self.open_folder, unlocked and not self.music_mode),
@@ -565,7 +622,7 @@ class Studio:
                 self.library_dirty = True
             if self.marks:
                 self._reset_result()
-                self.status.set('Текст изменился. Запустите синхронизацию снова.')
+                self.status.set(tr('Текст изменился. Запустите синхронизацию снова.'))
             self._controls()
 
     def _reset_result(self):
@@ -599,8 +656,8 @@ class Studio:
         Thread(target=perform, daemon=True).start()
 
     def choose_audio(self):
-        chosen = filedialog.askopenfilename(parent=self.root, title='Открыть аудиофайл',
-                                            filetypes=[('Аудиофайлы', AUDIO_FILES), ('Все файлы', '*')])
+        chosen = filedialog.askopenfilename(parent=self.root, title=tr('Открыть аудиофайл'),
+                                            filetypes=[(tr('Аудиофайлы'), AUDIO_FILES), (tr('Все файлы'), '*')])
         if not chosen:
             return
         self._open_audio(Path(chosen))
@@ -620,7 +677,7 @@ class Studio:
                 verify_flac(path)
             return replace(prepare_audio(path, preview), cover=read_cover(path))
 
-        self._background('track', 'Чтение аудиофайла…', load)
+        self._background('track', tr('Чтение аудиофайла…'), load)
 
     def choose_folder(self, *, run_batch=True):
         if self.music_mode:
@@ -632,7 +689,7 @@ class Studio:
         downloads = chrome_download_folder()
         ymd = downloads / 'YMD'
         start = self.library_folder if self.library_folder and self.library_folder.is_dir() else None
-        chosen = filedialog.askdirectory(parent=self.root, title='Выбрать папку с музыкой и текстами', mustexist=True,
+        chosen = filedialog.askdirectory(parent=self.root, title=tr('Выбрать папку с музыкой и текстами'), mustexist=True,
                                          initialdir=start or (ymd if ymd.is_dir() else downloads))
         if not chosen:
             return
@@ -674,7 +731,7 @@ class Studio:
                     self._release_preview(self.track.preview)
                 self.track = None
                 self.position = 0
-                self.track_name.set('Аудиофайл не выбран')
+                self.track_name.set(tr('Аудиофайл не выбран'))
                 self.track_cover.configure(image=self.empty_cover)
                 self.time_display.set('00:00.00 / 00:00.00')
                 self._insert_text('')
@@ -688,8 +745,8 @@ class Studio:
         self.library_folder = folder
         filter_label = 'LRC сохранён' if session.filter == 'Готово' else session.filter
         self.library_status.set(filter_label if filter_label in STATUS_FILTERS else 'Все статусы')
-        self.library_title.set('Сканирование…')
-        self.library_detail.set('Сканирование папки…')
+        self.library_title.set(tr('Сканирование…'))
+        self.library_detail.set(tr('Сканирование папки…'))
         if run_batch:
             self._start_folder_batch(folder)
         else:
@@ -704,7 +761,7 @@ class Studio:
                 except (FileNotFoundError, NotADirectoryError):
                     return None, [], requested, completion
 
-            self._background('folder', 'Сканирование папки…', inspect)
+            self._background('folder', tr('Сканирование папки…'), inspect)
 
     def toggle_music_mode(self):
         self._show_mode(not self.music_mode)
@@ -739,7 +796,7 @@ class Studio:
         if audio in self.library and self.job_kind not in ('track', 'folder'):
             self._open_report_track(self.library_folder, audio)
         elif self.busy:
-            self.status.set('Откройте песню в редакторе после текущей задачи.')
+            self.status.set(tr('Откройте песню в редакторе после текущей задачи.'))
         else:
             self._open_audio(audio)
 
@@ -758,21 +815,21 @@ class Studio:
         if self.busy or not self.folder_choices:
             return
         dialog = tk.Toplevel(self.root)
-        dialog.title('Поиск по библиотеке')
+        dialog.title(tr('Поиск по библиотеке'))
         dialog.transient(self.root)
         dialog.minsize(630, 405)
         dialog.configure(bg=PANEL)
         panel = ttk.Frame(dialog, padding=14, style='Panel.TFrame')
         panel.pack(fill='both', expand=True)
-        ttk.Label(panel, text='Название песни или исполнитель', style='Panel.TLabel').pack(anchor='w')
+        ttk.Label(panel, text=tr('Название песни или исполнитель'), style='Panel.TLabel').pack(anchor='w')
         query = tk.StringVar(dialog)
         entry = ttk.Entry(panel, textvariable=query)
         entry.pack(fill='x', pady=(5, 10))
         table = ttk.Frame(panel, style='Panel.TFrame')
         table.pack(fill='both', expand=True)
         results = ttk.Treeview(table, columns=('folder',), selectmode='browse', height=8)
-        results.heading('#0', text='Песня', anchor='w')
-        results.heading('folder', text='Папка', anchor='w')
+        results.heading('#0', text=tr('Песня'), anchor='w')
+        results.heading('folder', text=tr('Папка'), anchor='w')
         results.column('#0', width=335, minwidth=200)
         results.column('folder', width=220, minwidth=155)
         scroll = ttk.Scrollbar(table, orient='vertical', command=results.yview)
@@ -781,7 +838,7 @@ class Studio:
         results.pack(side='left', fill='both', expand=True)
         footer = ttk.Frame(panel, style='Panel.TFrame')
         footer.pack(fill='x', pady=(10, 0))
-        progress = tk.StringVar(dialog, value='Чтение библиотеки…')
+        progress = tk.StringVar(dialog, value=tr('Чтение библиотеки…'))
         ttk.Label(footer, textvariable=progress, style='PanelMuted.TLabel').pack(side='left', fill='x', expand=True)
         stop = Event()
         found = Queue()
@@ -801,9 +858,9 @@ class Studio:
                                    values=(folder.name or str(folder),))
 
         def update_status():
-            count = f'Найдено: {matches}' if complete else f'Чтение библиотеки… Найдено: {matches}'
+            count = tr('Найдено: {0}', matches) if complete else tr('Чтение библиотеки… Найдено: {0}', matches)
             if matches > limit:
-                count += f' · показано {limit}. Уточните запрос.'
+                count += tr(' · показано {0}. Уточните запрос.', limit)
             progress.set(count)
             open_button.state(['!disabled'] if results.get_children() else ['disabled'])
 
@@ -860,7 +917,7 @@ class Studio:
                 close()
                 self._open_library_folder(track.folder, requested=track.audio)
 
-        open_button = ttk.Button(footer, text='Открыть трек', style='Action.TButton', command=open_track, state='disabled')
+        open_button = ttk.Button(footer, text=tr('Открыть трек'), style='Action.TButton', command=open_track, state='disabled')
         open_button.pack(side='right')
         results.bind('<Double-1>', lambda event: open_track() if results.identify_row(event.y) else None)
         results.bind('<Return>', open_track)
@@ -886,46 +943,46 @@ class Studio:
         try:
             tracks = plan_copy(folder, songs)
         except OSError as error:
-            messagebox.showerror('Копирование на карту', str(error), parent=self.root)
+            messagebox.showerror(tr('Копирование на карту'), str(error), parent=self.root)
             return
         with_lyrics = [track for track in tracks if track.lrc is not None]
         dialog = tk.Toplevel(self.root)
-        dialog.title('Копирование на карту')
+        dialog.title(tr('Копирование на карту'))
         dialog.transient(self.root)
         dialog.minsize(550, 333)
         dialog.configure(bg=PANEL)
         panel = ttk.Frame(dialog, padding=14, style='Panel.TFrame')
         panel.pack(fill='both', expand=True)
-        ttk.Label(panel, text=f'Выбрано: {len(tracks)}   С LRC: {len(with_lyrics)}   Без LRC: {len(tracks) - len(with_lyrics)}',
+        ttk.Label(panel, text=tr('Выбрано: {0}   С LRC: {1}   Без LRC: {2}', len(tracks), len(with_lyrics), len(tracks) - len(with_lyrics)),
                   style='Panel.TLabel').pack(anchor='w', pady=(0, 9))
         target_bar = ttk.Frame(panel, style='Panel.TFrame')
         target_bar.pack(fill='x', pady=(0, 9))
         target = self.library_session.card_destination
         path_text = tk.StringVar(dialog, value=str(target) if target else '')
-        ttk.Label(target_bar, text='Папка на карте', style='PanelMuted.TLabel').pack(side='left')
+        ttk.Label(target_bar, text=tr('Папка на карте'), style='PanelMuted.TLabel').pack(side='left')
         ttk.Entry(target_bar, textvariable=path_text, state='readonly', width=18).pack(
             side='left', fill='x', expand=True, padx=7)
 
         def choose_folder():
             saved = Path(path_text.get()) if path_text.get() else None
-            path = filedialog.askdirectory(parent=dialog, title='Выберите папку на карте',
+            path = filedialog.askdirectory(parent=dialog, title=tr('Выберите папку на карте'),
                                             initialdir=saved if saved and saved.is_dir() else None, mustexist=True)
             if path:
                 path_text.set(path)
             return bool(path)
 
-        ttk.Button(target_bar, text='Выбрать…', command=choose_folder).pack(side='left')
+        ttk.Button(target_bar, text=tr('Выбрать…'), command=choose_folder).pack(side='left')
         table = ttk.Frame(panel, style='Panel.TFrame')
         table.pack(fill='both', expand=True)
         listing = ttk.Treeview(table, columns=('lrc',), selectmode='browse', height=6)
-        listing.heading('#0', text='Песня', anchor='w')
-        listing.heading('lrc', text='Текст', anchor='w')
+        listing.heading('#0', text=tr('Песня'), anchor='w')
+        listing.heading('lrc', text=tr('Текст'), anchor='w')
         listing.column('#0', width=375, minwidth=180)
         listing.column('lrc', width=90, minwidth=90, stretch=False)
         listing.tag_configure('missing', foreground='#ffc1b8')
         for track in tracks:
             listing.insert('', 'end', text=self._library_track_name(track.audio),
-                           values=('Есть LRC' if track.lrc else 'Без LRC',),
+                           values=(tr('Есть LRC') if track.lrc else tr('Без LRC'),),
                            tags=() if track.lrc else ('missing',))
         scroll = ttk.Scrollbar(table, orient='vertical', command=listing.yview)
         listing.configure(yscrollcommand=scroll.set)
@@ -933,7 +990,7 @@ class Studio:
         listing.pack(side='left', fill='both', expand=True)
         footer = ttk.Frame(panel, style='Panel.TFrame')
         footer.pack(fill='x', pady=(10, 0))
-        ttk.Button(footer, text='Отмена', command=dialog.destroy).pack(side='left')
+        ttk.Button(footer, text=tr('Отмена'), command=dialog.destroy).pack(side='left')
 
         def choose_destination(chosen):
             current = Path(path_text.get()) if path_text.get() else None
@@ -944,12 +1001,12 @@ class Studio:
             dialog.destroy()
             self._copy_to_card(chosen, current)
 
-        all_label = 'Копировать все' if len(with_lyrics) != len(tracks) else 'Копировать'
+        all_label = tr('Копировать все') if len(with_lyrics) != len(tracks) else tr('Копировать')
         all_button = ttk.Button(footer, text=all_label, style='Action.TButton',
                                 command=lambda: choose_destination(tracks))
         all_button.pack(side='right')
         if with_lyrics and len(with_lyrics) != len(tracks):
-            paired = ttk.Button(footer, text='Только с LRC', command=lambda: choose_destination(with_lyrics))
+            paired = ttk.Button(footer, text=tr('Только с LRC'), command=lambda: choose_destination(with_lyrics))
             paired.pack(side='right', padx=(0, 7))
             paired.focus_set()
         else:
@@ -960,16 +1017,16 @@ class Studio:
     def check_card(self):
         if self.busy:
             return
-        folder = filedialog.askdirectory(parent=self.root, title='Выберите карту или папку с музыкой', mustexist=True)
+        folder = filedialog.askdirectory(parent=self.root, title=tr('Выберите карту или папку с музыкой'), mustexist=True)
         if folder:
-            show_report(self.root, 'Проверка карты', 'Замечание',
+            show_report(self.root, tr('Проверка карты'), tr('Замечание'),
                         lambda stop, progress: audit_card(Path(folder), stop, progress))
 
     def show_duplicates(self):
         if self.busy or not self.folder_choices:
             return
         folders = tuple(self.folder_choices)
-        show_report(self.root, 'Точные дубли', 'Совпадение',
+        show_report(self.root, tr('Точные дубли'), tr('Совпадение'),
                     lambda stop, progress: find_duplicates(folders, stop, progress),
                     open_track=self._open_report_track)
 
@@ -983,7 +1040,7 @@ class Studio:
             self.library_tree.focus(str(audio))
             self.library_tree.see(str(audio))
         elif self.busy:
-            self.status.set('Откройте песню из другой папки после текущей задачи.')
+            self.status.set(tr('Откройте песню из другой папки после текущей задачи.'))
             return False
         else:
             self._open_library_folder(folder, requested=audio)
@@ -997,39 +1054,38 @@ class Studio:
 
         def copy():
             def progress(index, total, track):
-                self.events.put(('progress', f'Копирование {index} из {total}. {track.relative.name}'))
+                self.events.put(('progress', tr('Копирование {0} из {1}. {2}', index, total, track.relative.name)))
 
             return copy_tracks(tracks, Path(destination), progress)
 
-        self._background('copied', 'Подготовка копирования…', copy)
+        self._background('copied', tr('Подготовка копирования…'), copy)
 
     def change_music(self, folder, items, *, recycle):
         if self.busy or folder is None or not items:
             return
         destination = None
         if not recycle:
-            target = filedialog.askdirectory(parent=self.root, title='Куда переместить музыку',
+            target = filedialog.askdirectory(parent=self.root, title=tr('Куда переместить музыку'),
                                              initialdir=folder.parent, mustexist=True)
             if not target:
                 return
             destination = Path(target)
             if destination.resolve() == folder:
-                self.status.set('Выберите другую папку назначения.')
+                self.status.set(tr('Выберите другую папку назначения.'))
                 return
         files = {path for item in items if not item.shared for path in item.files}
         counts = Counter(path.suffix.casefold() for path in files)
         total = sum(counts[ext] for ext in AUDIO_EXTENSIONS)
         if not total:
-            self.status.set('У выбранных песен общие TXT или LRC. Уточните имена файлов.')
+            self.status.set(tr('У выбранных песен общие TXT или LRC. Уточните имена файлов.'))
             return
-        volume = f'Песен: {total}. LRC: {counts[".lrc"]}. TXT: {counts[".txt"]}.'
+        volume = tr('Песен: {0}. LRC: {1}. TXT: {2}.', total, counts[".lrc"], counts[".txt"])
         if recycle:
-            title = 'Удалить в корзину'
-            question = (f'Отправить файлы в корзину Windows?\n{volume}\n\n'
-                        'Windows запросит отдельное подтверждение, если корзина недоступна.')
+            title = tr('Удалить в корзину')
+            question = (tr('Отправить файлы в корзину Windows?\n{0}\n\nWindows запросит отдельное подтверждение, если корзина недоступна.', volume))
         else:
-            title = 'Переместить музыку'
-            question = f'Переместить файлы в папку «{destination}»?\n{volume}'
+            title = tr('Переместить музыку')
+            question = tr('Переместить файлы в папку «{0}»?\n{1}', destination, volume)
         if not messagebox.askyesno(title, question, parent=self.root):
             return
         self._remember_library_draft()
@@ -1042,12 +1098,12 @@ class Studio:
                 report = recycle_music(items, folder, hwnd)
             else:
                 def progress(index, count, audio):
-                    self.events.put(('progress', f'Перемещение {index} из {count}. {audio.name}'))
+                    self.events.put(('progress', tr('Перемещение {0} из {1}. {2}', index, count, audio.name)))
 
                 report = move_music(items, folder, destination, progress)
             return report, folder, destination
 
-        self._background('music_changed', 'Работа с файлами…', change)
+        self._background('music_changed', tr('Работа с файлами…'), change)
 
     def _finish_music_change(self, report, folder, destination):
         current = self._active_audio()
@@ -1060,7 +1116,7 @@ class Studio:
             self.library_selected = None
             self.library_dirty = False
             self.position = 0
-            self.track_name.set('Аудиофайл не выбран')
+            self.track_name.set(tr('Аудиофайл не выбран'))
             self.track_cover.configure(image=self.empty_cover)
             self.time_display.set('00:00.00 / 00:00.00')
             self.text.configure(state='normal')
@@ -1077,9 +1133,9 @@ class Studio:
                         session.position = 0
         if self.manager is not None and self.manager.folder in (folder, destination):
             self.manager.reload()
-        summary = f'Перемещено песен: {len(report.paths)}.' if destination else f'Убрано песен: {len(report.paths)}.'
+        summary = tr('Перемещено песен: {0}.', len(report.paths)) if destination else tr('Убрано песен: {0}.', len(report.paths))
         if report.notes:
-            summary += f' Замечаний: {len(report.notes)}.'
+            summary += tr(' Замечаний: {0}.', len(report.notes))
         self._set_operation_notes(report.notes)
         affected = self.library_folder is not None and any(
             path is not None and path.is_relative_to(self.library_folder) for path in (folder, destination))
@@ -1092,7 +1148,7 @@ class Studio:
     def _set_operation_notes(self, notes):
         self.operation_notes = tuple(notes)
         if self.operation_notes:
-            self.operation_report.configure(text=f'Замечания ({len(notes)})')
+            self.operation_report.configure(text=tr('Замечания ({0})', len(notes)))
             self.operation_report.pack(side='right', padx=(6, 0))
         else:
             self.operation_report.pack_forget()
@@ -1116,11 +1172,10 @@ class Studio:
                 if lrc.is_file():
                     existing[lrc] = lrc.read_bytes()
             except OSError as error:
-                messagebox.showerror('Синхронизировать выбранные', f'{lrc.name}\n{error}', parent=self.root)
+                messagebox.showerror(tr('Синхронизировать выбранные'), f'{lrc.name}\n{error}', parent=self.root)
                 return
-        if existing and not messagebox.askyesno('Синхронизировать выбранные',
-                f'Выбрано треков: {len(selected)}. Готовых LRC: {len(existing)}.\n\n'
-                'Готовые LRC будут заменены после успешной синхронизации. Продолжить?', parent=self.root):
+        if existing and not messagebox.askyesno(tr('Синхронизировать выбранные'),
+                tr('Выбрано треков: {0}. Готовых LRC: {1}.\n\nГотовые LRC будут заменены после успешной синхронизации. Продолжить?', len(selected), len(existing)), parent=self.root):
             return
         self._remember_library_draft()
         drafts = {path: self.library_drafts[path][0] for path in selected
@@ -1130,7 +1185,7 @@ class Studio:
     def _start_folder_batch(self, folder, selected=None, replace_lrcs=None, drafts=None):
         stop = self.batch_stop = Event()
         paused = self.batch_pause = Event()
-        self.pause_batch.configure(text='Пауза')
+        self.pause_batch.configure(text=tr('Пауза'))
         self.pause_batch.state(['!disabled'])
         self.pause_batch.pack(side='right', padx=(8, 0))
         self.batch_paths = selected
@@ -1157,33 +1212,33 @@ class Studio:
                                   inventory=inventory, changed=lambda song: self.events.put(('song', song)),
                                   selected=selected, replace_lrcs=replace_lrcs, drafts=drafts, paused=paused)
 
-        status = f'Выбрано треков: {len(selected)}. Подготовка…' if selected is not None else 'Сканирование папки…'
+        status = tr('Выбрано треков: {0}. Подготовка…', len(selected)) if selected is not None else tr('Сканирование папки…')
         self._background('batch', status, process)
 
     def _update_batch_progress(self):
         if self.batch_total:
             done = self.batch_total - len(self.batch_pending)
             self.progress.configure(mode='determinate', maximum=self.batch_total, value=done)
-            self.tracks.progress.configure(text=f'Обработано {done} из {self.batch_total}')
+            self.tracks.progress.configure(text=tr('Обработано {0} из {1}', done, self.batch_total))
 
     def toggle_batch_pause(self):
         if self.batch_stop is None or self.batch_stop.is_set():
             return
         if self.batch_pause.is_set():
             self.batch_pause.clear()
-            self.pause_batch.configure(text='Пауза')
-            self.status.set('Обработка продолжается…')
+            self.pause_batch.configure(text=tr('Пауза'))
+            self.status.set(tr('Обработка продолжается…'))
         else:
             self.batch_pause.set()
-            self.pause_batch.configure(text='Продолжить')
-            self.status.set('Очередь на паузе. Начатые задачи завершатся.')
+            self.pause_batch.configure(text=tr('Продолжить'))
+            self.status.set(tr('Очередь на паузе. Начатые задачи завершатся.'))
 
     def cancel_batch(self):
         if self.batch_stop is not None:
             self.batch_stop.set()
             self.stop_batch.state(['disabled'])
             self.pause_batch.state(['disabled'])
-            self.status.set('Остановка после текущего трека…')
+            self.status.set(tr('Остановка после текущего трека…'))
 
     def _show_library(self, folder: Path, songs: list[FolderSong], requested=None):
         self.cover_stop.set()
@@ -1197,7 +1252,7 @@ class Studio:
         for song in songs:
             self.library_tree.insert('', 'end', iid=str(song.audio), text=track_label(song.audio),
                                      image=self.empty_thumbnail,
-                                     values=(SONG_LABELS[song.state],), tags=(song.state,))
+                                     values=(tr(SONG_LABELS[song.state]),), tags=(song.state,))
         self.tracks.reset()
         self._filter_library()
         if songs:
@@ -1226,7 +1281,7 @@ class Studio:
             self._remember_library_draft()
             self.library_selected = None
             self.library_dirty = False
-            self.library_detail.set('Выберите песню.' if songs else 'Поддерживаемых аудиофайлов нет.')
+            self.library_detail.set(tr('Выберите песню.') if songs else tr('Поддерживаемых аудиофайлов нет.'))
             if not self.text.get('1.0', 'end-1c').strip() and visible:
                 current = str(self.track.path.resolve()) if self.track is not None else ''
                 self.library_tree.selection_set(current if current in visible else visible[0])
@@ -1238,7 +1293,7 @@ class Studio:
         self.library_tree.selection_remove(*(item for item in self.library_tree.selection() if item not in visible_set))
         self.library_tree.set_children('', *visible)
         total = len(self.library)
-        self.library_title.set(f'Треков: {total}' if state is None else f'Показано: {len(visible)} из {total}')
+        self.library_title.set(tr('Треков: {0}', total) if state is None else tr('Показано: {0} из {1}', len(visible), total))
         self._controls()
 
     def _read_library_details(self, stop, songs):
@@ -1269,7 +1324,7 @@ class Studio:
         previous = self.library[song.audio]
         self.library[song.audio] = song
         self.library_session.folders[self.library_folder].remember(song)
-        self.library_tree.item(str(song.audio), values=(SONG_LABELS[song.state],), tags=(song.state,))
+        self.library_tree.item(str(song.audio), values=(tr(SONG_LABELS[song.state]),), tags=(song.state,))
         if song.audio in self.batch_pending and song.state not in ('queued', 'search', 'ready', 'align'):
             self.batch_pending.remove(song.audio)
             self._update_batch_progress()
@@ -1291,12 +1346,12 @@ class Studio:
 
     def _show_song_detail(self, song: FolderSong):
         meaning = {
-            'saved': 'Таймкоды сохранены в LRC рядом с песней.',
-            'existing': 'Рядом с песней уже есть LRC.',
-            'missing': 'Для синхронизации нужен текст.',
-            'stopped': 'Песня ждёт синхронизации.',
+            'saved': tr('Таймкоды сохранены в LRC рядом с песней.'),
+            'existing': tr('Рядом с песней уже есть LRC.'),
+            'missing': tr('Для синхронизации нужен текст.'),
+            'stopped': tr('Песня ждёт синхронизации.'),
         }
-        note = ' '.join((song.note or meaning.get(song.state, '')).split())
+        note = ' '.join((localized_note(song.note) or meaning.get(song.state, '')).split())
         if len(note) > 160:
             note = f'{note[:157]}…'
         self.library_detail.set(self._library_track_name(song.audio) + (f'\n{note}' if note else ''))
@@ -1350,19 +1405,19 @@ class Studio:
 
     def _save_library(self):
         if not (self.library_session.folders or self.library_session.card_destination
-                or self.library_session.mark or self.library_session.accent):
+                or self.library_session.mark or self.library_session.accent or self.library_session.ui_language):
             return True
         try:
             self.library_session.save()
         except OSError as error:
-            messagebox.showwarning('Сохранение библиотеки',
-                                   f'Не удалось сохранить папки и черновики.\n{error}', parent=self.root)
+            messagebox.showwarning(tr('Сохранение библиотеки'),
+                                   tr('Не удалось сохранить папки и черновики.\n{0}', error), parent=self.root)
             return False
         return True
 
     def _select_library_song(self, _=None):
         selection = self.library_tree.selection()
-        self.library_selection.set(f'Выбрано: {len(selection)}' if selection else 'Нет выделения')
+        self.library_selection.set(tr('Выбрано: {0}', len(selection)) if selection else tr('Нет выделения'))
         self._controls()
         if not selection or self.selecting_all:
             return
@@ -1484,7 +1539,7 @@ class Studio:
                         self.tree.see(str(row))
                     self.library_resume_position = 0
             else:
-                self.library_detail.set(f'{self._library_track_name(path)}\nАудио: {error}')
+                self.library_detail.set(tr('{0}\nАудио: {1}', self._library_track_name(path), error))
             self._controls()
         else:
             if track is not None:
@@ -1493,14 +1548,14 @@ class Studio:
                 self._start_library_preview(self.library_selected)
 
     def choose_text(self):
-        chosen = filedialog.askopenfilename(parent=self.root, title='Открыть текст песни',
-                                            filetypes=[('Текстовые файлы', '*.txt'), ('Все файлы', '*.*')])
+        chosen = filedialog.askopenfilename(parent=self.root, title=tr('Открыть текст песни'),
+                                            filetypes=[(tr('Текстовые файлы'), '*.txt'), (tr('Все файлы'), '*.*')])
         if not chosen:
             return
         try:
             content = read_lyrics(Path(chosen))
         except (OSError, UnicodeError) as error:
-            messagebox.showerror('Текст песни', str(error), parent=self.root)
+            messagebox.showerror(tr('Текст песни'), str(error), parent=self.root)
             return
         self._insert_text(content)
 
@@ -1519,10 +1574,10 @@ class Studio:
             self._review_online_text(pending)
             return
         if kind == 'online_versions':
-            self._background(kind, 'Поиск версий текста…', lambda: list(self.lyrics_search.versions(track)), track=track)
+            self._background(kind, tr('Поиск версий текста…'), lambda: list(self.lyrics_search.versions(track)), track=track)
         else:
             has_text = bool(self.text.get('1.0', 'end-1c').strip())
-            self._background(kind, 'Поиск текста онлайн…', lambda: (self.lyrics_search.find(track), has_text), track=track)
+            self._background(kind, tr('Поиск текста онлайн…'), lambda: (self.lyrics_search.find(track), has_text), track=track)
 
     def _review_online_text(self, matches):
         current = self.text.get('1.0', 'end-1c')
@@ -1535,7 +1590,7 @@ class Studio:
     def _apply_online_text(self, text, source):
         self.tabs.select(self.text_tab)
         self._insert_text(text)
-        self.status.set(f'Текст из {source} добавлен. Проверьте его и нажмите «Синхронизировать».')
+        self.status.set(tr('Текст из {0} добавлен. Проверьте его и нажмите «Синхронизировать».', source))
 
     def _finish_online_search(self, kind, data, path):
         if kind == 'online_versions':
@@ -1545,20 +1600,20 @@ class Studio:
             matches = [match] if match else []
         current = path == self._active_audio()
         if not matches:
-            self.status.set('Текст в онлайн-источниках не найден.' if current else
-                            f'Текст не найден для «{self._library_track_name(path)}».')
+            self.status.set(tr('Текст в онлайн-источниках не найден.') if current else
+                            tr('Текст не найден для «{0}».', self._library_track_name(path)))
         elif review:
             if current:
-                self.status.set('Текст найден. Выберите вариант.')
+                self.status.set(tr('Текст найден. Выберите вариант.'))
                 self._review_online_text(matches)
             else:
                 self.pending_lyrics[path, kind] = matches
-                self.status.set(f'Текст найден для «{self._library_track_name(path)}». Откройте песню для выбора.')
+                self.status.set(tr('Текст найден для «{0}». Откройте песню для выбора.', self._library_track_name(path)))
         elif current:
             self._apply_online_text(matches[0].text, matches[0].source)
         else:
             self.library_drafts[path] = (matches[0].text, [], [], [], [], {}, frozenset())
-            self.status.set(f'Текст найден и сохранён как черновик для «{self._library_track_name(path)}».')
+            self.status.set(tr('Текст найден и сохранён как черновик для «{0}».', self._library_track_name(path)))
 
     def _insert_text(self, content: str):
         self.text.delete('1.0', 'end')
@@ -1583,7 +1638,7 @@ class Studio:
             marks, line_ends, weak = self.aligner.run(track, lines, language, size, update)
             return text, lines, marks, line_ends, weak
 
-        self._background('aligned', 'Подготовка синхронизации…', align, track=track)
+        self._background('aligned', tr('Подготовка синхронизации…'), align, track=track)
 
     def _load_track(self, track, *, keep_result=False):
         self.playback.close()
@@ -1603,12 +1658,12 @@ class Studio:
             self.playback.open(track.preview)
         except OSError as error:
             self.playback.close()
-            self.status.set(f'Предпрослушивание недоступно. Синхронизация доступна. {error}')
+            self.status.set(tr('Предпрослушивание недоступно. Синхронизация доступна. {0}', error))
         else:
             if keep_result:
                 self._draw_wave()
                 return
-            self.status.set('Аудиофайл открыт. Добавьте текст и запустите синхронизацию.')
+            self.status.set(tr('Аудиофайл открыт. Добавьте текст и запустите синхронизацию.'))
         self._draw_wave()
 
     def _load_result(self, lines, marks, line_ends, weak, *, word_timed=None, cues=None, announce=True):
@@ -1634,9 +1689,9 @@ class Studio:
         self._select_time()
         self._show_preview()
         if announce:
-            count = f'Строк в результате: {len(lines)}.'
-            self.status.set(f'{count} Проверьте совпадение с записью перед экспортом.' if not weak else
-                            f'{count} Слов с неточными метками: {weak}. Строки для проверки выделены красным.')
+            count = tr('Строк в результате: {0}.', len(lines))
+            self.status.set(tr('{0} Проверьте совпадение с записью перед экспортом.', count) if not weak else
+                            tr('{0} Слов с неточными метками: {1}. Строки для проверки выделены красным.', count, weak))
 
     def _tick(self):
         while True:
@@ -1683,11 +1738,11 @@ class Studio:
             if event == 'error':
                 if job_kind in ('online_text', 'online_versions'):
                     name = self._library_track_name(job_track.path)
-                    self.status.set(f'Онлайн-поиск не вернул текст для «{name}». Некоторые источники недоступны.')
+                    self.status.set(tr('Онлайн-поиск не вернул текст для «{0}». Некоторые источники недоступны.', name))
                 elif job_kind == 'aligned' and job_track.path != self._active_audio():
-                    self.status.set(f'Ошибка синхронизации «{self._library_track_name(job_track.path)}». {data}')
+                    self.status.set(tr('Ошибка синхронизации «{0}». {1}', self._library_track_name(job_track.path), data))
                 else:
-                    self.status.set(f'Обработка не завершилась. {data}')
+                    self.status.set(tr('Обработка не завершилась. {0}', data))
             elif event == 'track':
                 self._load_track(data)
                 transcript = data.path.with_suffix('.txt')
@@ -1707,37 +1762,37 @@ class Studio:
                     self.library_drafts[job_track.path] = (
                         text, lines, marks, ends, [True] * len(lines), cues, weak_positions)
                     name = self._library_track_name(job_track.path)
-                    self.status.set(f'Таймкоды для «{name}» рассчитаны. Черновик доступен при открытии песни.')
+                    self.status.set(tr('Таймкоды для «{0}» рассчитаны. Черновик доступен при открытии песни.', name))
             elif event == 'batch':
                 self._finish_folder(data)
             elif event == 'folder':
                 report, songs, requested, completion = data
                 if report is None:
-                    self.library_title.set('Папка недоступна')
-                    self.library_detail.set('Подключите диск или выберите другую папку.')
-                    self.status.set('Папка сохранена. Выберите её ещё раз, когда диск будет доступен.')
+                    self.library_title.set(tr('Папка недоступна'))
+                    self.library_detail.set(tr('Подключите диск или выберите другую папку.'))
+                    self.status.set(tr('Папка сохранена. Выберите её ещё раз, когда диск будет доступен.'))
                 else:
                     session = self.library_session.folders[self.library_folder]
                     songs = [session.restore(replace(song, state='stopped') if song.state == 'queued' else song)
                              for song in songs]
                     self._show_library(report.folder, songs, requested=requested)
-                    self.status.set(f'Треков в папке: {len(songs)}. Выделите песни для синхронизации.' if songs
-                                    else 'Аудиофайлы поддерживаемых форматов не найдены.')
+                    self.status.set(tr('Треков в папке: {0}. Выделите песни для синхронизации.', len(songs)) if songs
+                                    else tr('Аудиофайлы поддерживаемых форматов не найдены.'))
                     if report.entries and self.library_selected is None:
                         self.library_detail.set(report.entries[0].note)
                     if requested is not None and requested not in self.library:
-                        self.status.set('Трек больше не найден в папке.')
+                        self.status.set(tr('Трек больше не найден в папке.'))
                     elif completion:
                         self.status.set(completion)
             elif event == 'music_changed':
                 self._finish_music_change(*data)
             elif event == 'copied':
                 counts, notes = data
-                summary = f'Копирование завершено. Скопировано треков: {counts["copied"]}.'
+                summary = tr('Копирование завершено. Скопировано треков: {0}.', counts["copied"])
                 if counts['unchanged']:
-                    summary += f' Уже были на карте: {counts["unchanged"]}.'
+                    summary += tr(' Уже были на карте: {0}.', counts["unchanged"])
                 if notes:
-                    summary += f' Пропущено: {counts["conflict"] + counts["error"]}.'
+                    summary += tr(' Пропущено: {0}.', counts["conflict"] + counts["error"])
                 self._set_operation_notes(notes)
                 self.status.set(summary)
             elif event in ('online_text', 'online_versions'):
@@ -1802,7 +1857,7 @@ class Studio:
             self.seek(round(self.track.duration * ratio))
 
     def _show_preview(self):
-        text = 'Здесь появится текущая строка'
+        text = tr('Здесь появится текущая строка')
         active = None
         if self.marks:
             index = bisect_right(self.line_starts, self.position) - 1
@@ -1816,7 +1871,7 @@ class Studio:
                 text = str(COUNTDOWN_SECONDS - (self.position - countdown) // 1000)
                 active = (0, len(text))
             elif index < 0:
-                text = 'До первой строки'
+                text = tr('До первой строки')
             else:
                 line = self.lines[index]
                 text = line.text
@@ -1853,15 +1908,15 @@ class Studio:
                     self.playback.play(self.position)
                 else:
                     self.playing = False
-                    self.play.configure(text='Слушать')
+                    self.play.configure(text=tr('Слушать'))
             except OSError as error:
                 self._audio_error(error)
         self._update_position()
 
     def _audio_error(self, error):
         self.playing = False
-        self.play.configure(text='Слушать')
-        self.status.set(f'Не удалось воспроизвести аудио. {error}')
+        self.play.configure(text=tr('Слушать'))
+        self.status.set(tr('Не удалось воспроизвести аудио. {0}', error))
 
     def _stop_playback(self):
         if self.playing:
@@ -1872,7 +1927,7 @@ class Studio:
                 self._audio_error(error)
             self.playing = False
         self.playing_line = None
-        self.play.configure(text='Слушать')
+        self.play.configure(text=tr('Слушать'))
 
     def toggle_play(self):
         if not self.track or not self.playback.loaded:
@@ -1890,7 +1945,7 @@ class Studio:
         else:
             self.playing = True
             self.playing_line = None
-            self.play.configure(text='Пауза')
+            self.play.configure(text=tr('Пауза'))
             self._show_preview()
 
     def _selected(self):
@@ -1954,7 +2009,7 @@ class Studio:
                 lower = current[word - 1] if word > 0 else previous
                 upper = current[word + 1] if word + 1 < len(current) else following
             if not lower <= mark <= upper:
-                raise ValueError(f'Допустимое время от {format_stamp(lower)} до {format_stamp(upper)}.')
+                raise ValueError(tr('Допустимое время от {0} до {1}.', format_stamp(lower), format_stamp(upper)))
         except ValueError as error:
             self.status.set(str(error))
             return
@@ -1979,31 +2034,31 @@ class Studio:
         if self._active_audio() is not None:
             self.library_dirty = True
         self._show_preview()
-        self.status.set('Таймкод изменён.')
+        self.status.set(tr('Таймкод изменён.'))
 
     def export(self):
         if not self.marks or not self.track or not self._can_edit_track():
             return
-        chosen = filedialog.asksaveasfilename(parent=self.root, title='Сохранить для Q2 Pod',
-                                              defaultextension='.lrc', filetypes=[('Текст песни LRC', '*.lrc')],
+        chosen = filedialog.asksaveasfilename(parent=self.root, title=tr('Сохранить для Q2 Pod'),
+                                              defaultextension='.lrc', filetypes=[(tr('Текст песни LRC'), '*.lrc')],
                                               initialdir=self.track.path.parent,
                                               initialfile=self.track.path.with_suffix('.lrc').name)
         if not chosen:
             return
         path = Path(chosen)
         if path.suffix.casefold() != '.lrc':
-            messagebox.showerror('Сохранить LRC', 'Укажите имя файла с расширением .lrc.', parent=self.root)
+            messagebox.showerror(tr('Сохранить LRC'), tr('Укажите имя файла с расширением .lrc.'), parent=self.root)
             return
         if path.resolve() == self.track.path.resolve():
-            messagebox.showerror('Сохранить LRC', 'Укажите отдельный файл для текста.', parent=self.root)
+            messagebox.showerror(tr('Сохранить LRC'), tr('Укажите отдельный файл для текста.'), parent=self.root)
             return
         try:
             countdowns = self.countdowns if self.countdown_enabled.get() else None
             save_lrc(path, render_lrc(self.lines, self.marks, self.format.get() == 'words', countdowns, self.word_timed))
         except OSError as error:
-            messagebox.showerror('Сохранить LRC', str(error), parent=self.root)
+            messagebox.showerror(tr('Сохранить LRC'), str(error), parent=self.root)
         else:
-            self.status.set(f'Сохранено в {path}')
+            self.status.set(tr('Сохранено в {0}', path))
             if self.library_selected is not None and path.resolve() == self.library_selected.with_suffix('.lrc').resolve():
                 song = self.library[self.library_selected]
                 self._update_library_song(FolderSong(song.audio, song.transcript, path, 'saved',
@@ -2016,19 +2071,19 @@ class Studio:
 
     def close(self):
         if self.job_kind == 'music_changed':
-            self.status.set('Дождитесь окончания работы с файлами.')
+            self.status.set(tr('Дождитесь окончания работы с файлами.'))
             return
         if self.copying:
-            self.status.set('Дождитесь окончания копирования на карту.')
+            self.status.set(tr('Дождитесь окончания копирования на карту.'))
             return
         if self.batch_stop is not None:
             self.cancel_batch()
             return
-        if self.busy and not messagebox.askyesno(f'Закрыть {APP_NAME}', 'Обработка ещё идёт. Закрыть программу?', parent=self.root):
+        if self.busy and not messagebox.askyesno(tr('Закрыть {0}', APP_NAME), tr('Обработка ещё идёт. Закрыть программу?'), parent=self.root):
             return
         self._remember_library()
         if not self._save_library() and not messagebox.askyesno(
-                f'Закрыть {APP_NAME}', 'Закрыть без сохранения изменений библиотеки?', parent=self.root):
+                tr('Закрыть {0}', APP_NAME), tr('Закрыть без сохранения изменений библиотеки?'), parent=self.root):
             return
         self.cover_stop.set()
         try:

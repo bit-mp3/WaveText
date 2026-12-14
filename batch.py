@@ -8,6 +8,7 @@ import os
 import stat
 import unicodedata
 
+from i18n import tr
 from audio_engine import AUDIO_EXTENSIONS, Aligner, prepare_audio
 from lyrics import countdown_starts, parse_lyrics, read_lrc, read_lyrics, render_lrc, save_lrc, save_text
 from online_lyrics import AudioDurationUnavailable, LyricsSearch
@@ -55,12 +56,12 @@ class BatchReport:
 
     def summary(self) -> str:
         counts = Counter(entry.outcome for entry in self.entries)
-        parts = [f'{LABELS[outcome]}: {counts[outcome]}' for outcome in LABELS if counts[outcome]]
+        parts = [f'{tr(LABELS[outcome])}: {counts[outcome]}' for outcome in LABELS if counts[outcome]]
         if self.remaining:
-            parts.append(f'Осталось: {self.remaining}')
+            parts.append(tr('Осталось: {0}', self.remaining))
         if self.cancelled:
-            parts.insert(0, 'Обработка остановлена')
-        return '. '.join(parts) + '.' if parts else 'Аудиофайлы поддерживаемых форматов не найдены.'
+            parts.insert(0, tr('Обработка остановлена'))
+        return '. '.join(parts) + '.' if parts else tr('Аудиофайлы поддерживаемых форматов не найдены.')
 
 
 def _name(path: Path) -> str:
@@ -132,11 +133,11 @@ def _scan_folder(folder: Path, stop: Event, report: BatchReport, search_online: 
         if lrc is not None:
             song = FolderSong(track, transcript, lrc, 'existing')
         elif targets[target_key] > 1:
-            song = FolderSong(track, transcript, None, 'ambiguous', 'У нескольких аудиофайлов общее имя LRC.')
+            song = FolderSong(track, transcript, None, 'ambiguous', tr('У нескольких аудиофайлов общее имя LRC.'))
         elif transcript is not None or (not candidates and search_online):
             song = FolderSong(track, transcript, None, 'queued')
         elif candidates:
-            song = FolderSong(track, None, None, 'ambiguous', 'Уточните имена аудиофайлов или TXT.')
+            song = FolderSong(track, None, None, 'ambiguous', tr('Уточните имена аудиофайлов или TXT.'))
         else:
             song = FolderSong(track, None, None, 'missing')
         songs.append(song)
@@ -163,13 +164,13 @@ def process_folder(folder: Path, preview: Path, aligner: Aligner, options: Batch
         found = {song.audio for song in songs}
         songs = [song for song in songs if song.audio in selected]
         if not stop.is_set():
-            songs.extend(FolderSong(path, None, None, 'error', 'Аудиофайл больше не найден в папке.')
+            songs.extend(FolderSong(path, None, None, 'error', tr('Аудиофайл больше не найден в папке.'))
                          for path in selected if path not in found)
         for index, song in enumerate(songs):
             if song.state == 'error' or not (song.lrc in replace_lrcs if song.lrc is not None else song.audio in drafts):
                 continue
             if target_counts[song.audio.parent, _name(song.audio)] > 1:
-                songs[index] = replace(song, state='ambiguous', note='У нескольких аудиофайлов общее имя LRC.')
+                songs[index] = replace(song, state='ambiguous', note=tr('У нескольких аудиофайлов общее имя LRC.'))
             else:
                 songs[index] = replace(song, state='queued', note='')
     if inventory is not None:
@@ -228,10 +229,10 @@ def process_folder(folder: Path, preview: Path, aligner: Aligner, options: Batch
                 finish(song, 'existing', lrc=target)
                 return
             if match is None:
-                finish(song, 'missing', 'В онлайн-источниках нет подходящего текста.')
+                finish(song, 'missing', tr('В онлайн-источниках нет подходящего текста.'))
                 return
             parse_lyrics(match.text)
-            note = f'Текст из {match.source} сохранён рядом с песней.'
+            note = tr('Текст из {0} сохранён рядом с песней.', match.source)
             try:
                 save_text(transcript, match.text, replace_existing=False)
             except FileExistsError:
@@ -270,7 +271,7 @@ def process_folder(folder: Path, preview: Path, aligner: Aligner, options: Batch
             if song.lrc is not None:
                 original = replace_lrcs[target]
                 if target.read_bytes() != original:
-                    raise ValueError('LRC изменился после подтверждения. Запустите синхронизацию ещё раз.')
+                    raise ValueError(tr('LRC изменился после подтверждения. Запустите синхронизацию ещё раз.'))
             elif target.is_file():
                 finish(song, 'existing', lrc=target)
                 return
@@ -281,13 +282,13 @@ def process_folder(folder: Path, preview: Path, aligner: Aligner, options: Batch
             else:
                 lines = parse_lyrics(read_lyrics(song.transcript))
             publish(replace(song, state='align'))
-            status(f'{prefix} · Чтение аудио…')
+            status(tr('{0} · Чтение аудио…', prefix))
             audio = prepare_audio(song.audio, preview)
             if not model_ready:
                 try:
                     aligner.load(options.model, status)
                 except Exception as error:
-                    finish(song, 'error', f'Загрузка модели. {error}')
+                    finish(song, 'error', tr('Загрузка модели. {0}', error))
                     abort.set()
                     return
                 model_ready = True
@@ -295,7 +296,7 @@ def process_folder(folder: Path, preview: Path, aligner: Aligner, options: Batch
                                             lambda message: status(f'{prefix} · {message}'))
             cues = countdown_starts([row[0] for row in marks], ends) if options.countdown else None
             if song.lrc is not None and target.read_bytes() != original:
-                raise ValueError('LRC изменился во время синхронизации. Запустите её ещё раз.')
+                raise ValueError(tr('LRC изменился во время синхронизации. Запустите её ещё раз.'))
             save_lrc(target, render_lrc(lines, marks, options.enhanced, cues), replace_existing=song.lrc is not None)
         except FileExistsError:
             finish(song, 'existing', lrc=target)
@@ -303,7 +304,7 @@ def process_folder(folder: Path, preview: Path, aligner: Aligner, options: Batch
             finish(song, 'error', str(error) or type(error).__name__)
         else:
             checked = replace(song, weak_positions=getattr(weak, 'positions', frozenset()))
-            finish(checked, 'saved', f'Метки для проверки: {weak}.' if weak else '', target)
+            finish(checked, 'saved', tr('Метки для проверки: {0}.', weak) if weak else '', target)
 
     for song in online:
         tasks.put(song)
@@ -319,7 +320,7 @@ def process_folder(folder: Path, preview: Path, aligner: Aligner, options: Batch
             align_song(song)
         waiting = len(workers)
         if waiting and not stopped():
-            status('Поиск текстов онлайн…')
+            status(tr('Поиск текстов онлайн…'))
         while waiting and not stopped():
             try:
                 song = ready.get(timeout=0.1)
@@ -330,7 +331,7 @@ def process_folder(folder: Path, preview: Path, aligner: Aligner, options: Batch
             elif not stopped():
                 align_song(song)
                 if waiting and not stopped():
-                    status('Поиск остальных текстов онлайн…')
+                    status(tr('Поиск остальных текстов онлайн…'))
     finally:
         abort.set()
         for worker in workers:

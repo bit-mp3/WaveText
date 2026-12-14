@@ -1,10 +1,29 @@
-# История версий WaveText
+# WaveText
 
-## 1.0.0 (14 декабря 2026)
+## [1.1.0](https://github.com/bit-mp3/WaveText/releases/tag/v1.1.0) (2026-12-14)
 
-Первый выпуск для Windows.
+### English
 
-- Редактор текстов и таймкодов с экспортом LRC по строкам или словам.
-- Обработка треков из папок и подпапок с паузой, возобновлением и защитой готовых LRC.
-- Управление файлами и копирование песен с текстами на карту памяти.
-- Настройка цвета интерфейса и значка окна.
+- Switch the interface between English, Russian and Spanish in the top bar. WaveText remembers your choice.
+- Change languages without restarting the editor, resubmitting a queue or changing the song language.
+- Read the [English guide](README.md) with screenshots and controls in English.
+
+### Русский
+
+- В верхней панели теперь можно выбрать русский, английский или испанский язык интерфейса. WaveText запоминает выбор.
+- Переключение работает без перезапуска, сохраняет очередь и не меняет язык песни.
+- В [русской инструкции](README.ru.md) обновлены снимки экрана и описание настроек языка.
+
+### Español
+
+- Elige español, inglés o ruso en la barra superior. WaveText recuerda tu elección.
+- Cambia de idioma sin reiniciar el editor, volver a iniciar la cola ni cambiar el idioma de la canción.
+- Consulta la [guía en español](README.es.md) con capturas y nombres de botones en español.
+
+## [1.0.0](https://github.com/bit-mp3/WaveText/releases/tag/v1.0.0) (2026-12-14)
+
+**English** · First Windows release with line and word timing, batch processing, protection for existing LRC files, file management, memory card transfers, accent colors and window icons.
+
+**Русский** · Первый выпуск для Windows. Синхронизация по строкам и словам, групповая обработка с защитой готовых LRC, управление файлами, копирование на карту памяти, выбор цвета и значка окна.
+
+**Español** · Primera versión para Windows con sincronización por línea y por palabra, procesamiento por lotes, protección de los LRC existentes, gestión de archivos, copia a tarjetas de memoria y personalización del color y del icono.

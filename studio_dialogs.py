@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 import unicodedata
 
+from i18n import tr
 
 def _dialog(root, title, size, *, modal=True):
     window = tk.Toplevel(root)
@@ -18,7 +19,7 @@ def _dialog(root, title, size, *, modal=True):
 
 
 def show_operation_notes(root, notes):
-    window, panel = _dialog(root, 'Замечания по файлам', (565, 300), modal=False)
+    window, panel = _dialog(root, tr('Замечания по файлам'), (565, 300), modal=False)
     frame = ttk.Frame(panel, style='Panel.TFrame')
     frame.pack(fill='both', expand=True)
     style = ttk.Style(frame)
@@ -30,7 +31,7 @@ def show_operation_notes(root, notes):
     body.configure(yscrollcommand=scroll.set)
     scroll.pack(side='right', fill='y')
     body.pack(side='left', fill='both', expand=True)
-    close = ttk.Button(panel, text='Закрыть', command=window.destroy)
+    close = ttk.Button(panel, text=tr('Закрыть'), command=window.destroy)
     close.pack(anchor='e', pady=(8, 0))
     window.bind('<Escape>', lambda _: window.destroy())
     close.focus_set()
@@ -84,12 +85,12 @@ def _work(window, job, receive, *, modal=True):
 
 def show_report(root, title, column, task, open_track=None):
     window, panel = _dialog(root, title, (690, 415), modal=False)
-    summary = tk.StringVar(window, value='Чтение файлов…')
+    summary = tk.StringVar(window, value=tr('Чтение файлов…'))
     ttk.Label(panel, textvariable=summary, style='Panel.TLabel', wraplength=650).pack(anchor='w', pady=(0, 9))
     frame = ttk.Frame(panel, style='Panel.TFrame')
     frame.pack(fill='both', expand=True)
     table = ttk.Treeview(frame, columns=('file', 'detail'), selectmode='browse', height=9)
-    for key, name, width in (('#0', column, 135), ('file', 'Файл', 315), ('detail', 'Подробности', 160)):
+    for key, name, width in (('#0', column, 135), ('file', tr('Файл'), 315), ('detail', tr('Подробности'), 160)):
         table.heading(key, text=name, anchor='w')
         table.column(key, width=width, minwidth=width // 2, stretch=key != '#0')
     scrollbar = ttk.Scrollbar(frame, orient='vertical', command=table.yview)
@@ -102,7 +103,7 @@ def show_report(root, title, column, task, open_track=None):
     ttk.Label(panel, textvariable=detail, wraplength=640, style='PanelMuted.TLabel').pack(fill='x')
     footer = ttk.Frame(panel, style='Panel.TFrame')
     footer.pack(fill='x', pady=(8, 0))
-    close_button = ttk.Button(footer, text='Остановить', command=lambda: close())
+    close_button = ttk.Button(footer, text=tr('Остановить'), command=lambda: close())
     close_button.pack(side='right')
     rows = []
 
@@ -121,7 +122,7 @@ def show_report(root, title, column, task, open_track=None):
             close()
 
     if open_track is not None:
-        open_button = ttk.Button(footer, text='Открыть трек', command=open_selected, state='disabled',
+        open_button = ttk.Button(footer, text=tr('Открыть трек'), command=open_selected, state='disabled',
                                  style='Action.TButton')
         open_button.pack(side='right', padx=(0, 6))
         table.bind('<Return>', open_selected)
@@ -132,9 +133,9 @@ def show_report(root, title, column, task, open_track=None):
         if kind == 'progress':
             summary.set(value)
             return
-        close_button.configure(text='Закрыть')
+        close_button.configure(text=tr('Закрыть'))
         if kind == 'error':
-            summary.set(f'Проверку не удалось завершить. {value}')
+            summary.set(tr('Проверку не удалось завершить. {0}', value))
             return
         summary.set(value.summary)
         rows.extend(value.rows)
@@ -167,8 +168,8 @@ def _lyrics_panel(parent):
 
 
 def show_lyric_versions(root, current, lookup, use):
-    window, panel = _dialog(root, 'Версии текста', (760, 500))
-    status = tk.StringVar(window, value='Поиск по источникам…')
+    window, panel = _dialog(root, tr('Версии текста'), (760, 500))
+    status = tk.StringVar(window, value=tr('Поиск по источникам…'))
     ttk.Label(panel, textvariable=status, style='PanelMuted.TLabel', wraplength=710).pack(fill='x', pady=(0, 8))
     comparison = ttk.Frame(panel, style='Panel.TFrame')
     comparison.pack(fill='both', expand=True)
@@ -180,12 +181,12 @@ def show_lyric_versions(root, current, lookup, use):
     right.grid(row=0, column=1, sticky='nsew', padx=(5, 0))
     footer = ttk.Frame(panel, style='Panel.TFrame')
     footer.pack(fill='x', pady=(9, 0))
-    close_button = ttk.Button(footer, text='Закрыть', command=lambda: close())
+    close_button = ttk.Button(footer, text=tr('Закрыть'), command=lambda: close())
     close_button.pack(side='left')
-    use_button = ttk.Button(footer, text='Вставить текст справа', style='Action.TButton', state='disabled',
+    use_button = ttk.Button(footer, text=tr('Вставить текст справа'), style='Action.TButton', state='disabled',
                             command=lambda: use_selected())
     use_button.pack(side='right')
-    variants = [(current, ['Редактор'])] if current.strip() else []
+    variants = [(current, [tr('Редактор')])] if current.strip() else []
     online_start = len(variants)
     known = {}
 
@@ -206,7 +207,7 @@ def show_lyric_versions(root, current, lookup, use):
 
     def refresh():
         a, b = first.current(), second.current()
-        captions = [f'{index + 1}. {", ".join(sources)}  ·  {len(text.splitlines())} строк'
+        captions = [tr('{0}. {1}  ·  {2} строк', index + 1, ", ".join(sources), len(text.splitlines()))
                     for index, (text, sources) in enumerate(variants)]
         for widget in first, second:
             widget.configure(values=captions)
@@ -230,11 +231,11 @@ def show_lyric_versions(root, current, lookup, use):
                                      (not online_start and len(known) == 2 and second.current() == 0)):
                 second.current(len(variants) - 1)
                 render()
-            status.set(f'Поиск продолжается. Найдено версий: {len(known)}.')
+            status.set(tr('Поиск продолжается. Найдено версий: {0}.', len(known)))
         elif kind == 'done':
-            status.set(f'Найдено версий онлайн: {len(known)}.' if known else 'Подходящего текста в источниках нет.')
+            status.set(tr('Найдено версий онлайн: {0}.', len(known)) if known else tr('Подходящего текста в источниках нет.'))
         elif kind == 'error':
-            status.set(f'Поиск завершился с ошибкой. {value}')
+            status.set(tr('Поиск завершился с ошибкой. {0}', value))
 
     def use_selected():
         index = second.current()

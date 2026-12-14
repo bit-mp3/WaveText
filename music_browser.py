@@ -4,11 +4,12 @@ from pathlib import Path
 import subprocess
 from urllib.parse import urlencode
 
+from i18n import tr
 
 def chrome_search(query: str) -> None:
     query = query.strip()
     if not query:
-        raise ValueError('Введите название трека или имя исполнителя.')
+        raise ValueError(tr('Введите название трека или имя исполнителя.'))
 
     relative = Path('Google/Chrome/Application/chrome.exe')
     for variable in ('ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'):
@@ -19,7 +20,7 @@ def chrome_search(query: str) -> None:
                 url = 'https://music.yandex.ru/search?' + urlencode({'text': query})
                 subprocess.Popen([str(chrome), url])
                 return
-    raise OSError('Google Chrome не найден в стандартных папках Windows.')
+    raise OSError(tr('Google Chrome не найден в стандартных папках Windows.'))
 
 
 def chrome_download_folder() -> Path:
@@ -48,5 +49,5 @@ def verify_flac(path: Path) -> None:
             if source.streams.audio and source.streams.audio[0].codec_context.name == 'flac':
                 return
     except (OSError, av.error.FFmpegError) as error:
-        raise ValueError('Не удалось прочитать FLAC. Дождитесь окончания загрузки.') from error
-    raise ValueError('Звуковая дорожка выбранного файла не в формате FLAC.')
+        raise ValueError(tr('Не удалось прочитать FLAC. Дождитесь окончания загрузки.')) from error
+    raise ValueError(tr('Звуковая дорожка выбранного файла не в формате FLAC.'))

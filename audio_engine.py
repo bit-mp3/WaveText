@@ -9,6 +9,7 @@ import wave
 from av import AudioResampler, open as open_media
 from av.error import DecoderNotFoundError, DemuxerNotFoundError, FFmpegError, InvalidDataError
 
+from i18n import tr
 from lyrics import Line, recover_timings
 
 
@@ -92,14 +93,14 @@ def read_cover(path: Path) -> bytes | None:
 def check_audio(path: Path, stop) -> None:
     with open_media(str(path), mode='r', metadata_errors='ignore') as source:
         if not source.streams.audio:
-            raise ValueError('В файле нет звуковой дорожки.')
+            raise ValueError(tr('В файле нет звуковой дорожки.'))
         has_frames = False
         for frame in source.decode(audio=0):
             if stop.is_set():
                 return
             has_frames |= bool(frame.samples)
         if not has_frames:
-            raise ValueError('Не удалось декодировать звук.')
+            raise ValueError(tr('Не удалось декодировать звук.'))
 
 
 def prepare_audio(path: Path, preview: Path) -> Track:
@@ -109,7 +110,7 @@ def prepare_audio(path: Path, preview: Path) -> Track:
     try:
         with open_media(str(path), mode='r', metadata_errors='ignore') as source:
             if not source.streams.audio:
-                raise ValueError('В файле нет доступной звуковой дорожки.')
+                raise ValueError(tr('В файле нет доступной звуковой дорожки.'))
             name = track_label(path, audio_tags(source))
             resampler = AudioResampler(format='s16', layout='mono', rate=RATE)
             frames = source.decode(audio=0)
@@ -124,12 +125,12 @@ def prepare_audio(path: Path, preview: Path) -> Track:
                 chunks.extend(result.to_ndarray().ravel() for result in resampler.resample(frame))
             chunks.extend(result.to_ndarray().ravel() for result in resampler.resample(None))
     except DecoderNotFoundError as error:
-        raise ValueError('Для звуковой дорожки этого файла требуется другой кодек.') from error
+        raise ValueError(tr('Для звуковой дорожки этого файла требуется другой кодек.')) from error
     except (DemuxerNotFoundError, InvalidDataError) as error:
-        raise ValueError('Не удалось прочитать аудиофайл. Проверьте его воспроизведение в другом плеере.') from error
+        raise ValueError(tr('Не удалось прочитать аудиофайл. Проверьте его воспроизведение в другом плеере.')) from error
     size = sum(chunk.size for chunk in chunks)
     if size < RATE // 4:
-        raise ValueError('В файле слишком мало звука для синхронизации.')
+        raise ValueError(tr('В файле слишком мало звука для синхронизации.'))
     samples = np.concatenate(chunks)
     with wave.open(str(preview), 'wb') as audio:
         audio.setparams((1, 2, RATE, 0, 'NONE', 'not compressed'))
@@ -174,7 +175,7 @@ class Aligner:
         required = ('model.bin', 'config.json', 'tokenizer.json')
         if (snapshot is None or any(not (snapshot / name).is_file() for name in required)
                 or not any(snapshot.glob('vocabulary.*'))):
-            status('Загрузка модели Whisper. При первом запуске нужен интернет.')
+            status(tr('Загрузка модели Whisper. При первом запуске нужен интернет.'))
             snapshot = Path(download_model(size, cache_dir=str(MODEL_CACHE)))
         return snapshot
 
@@ -185,11 +186,11 @@ class Aligner:
         with wave.open(str(track.preview), 'rb') as audio:
             samples = np.frombuffer(audio.readframes(audio.getnframes()), dtype='<i2').astype('float32') / 32768
         text = '\n'.join(line.text for line in lines)
-        status('Синхронизация текста с записью…')
+        status(tr('Синхронизация текста с записью…'))
 
         def progress(seek, total):
             if total > 0:
-                status(f'Синхронизация текста с записью… {min(99, int(seek * 100 / total))}%')
+                status(tr('Синхронизация текста с записью… {0}%', min(99, int(seek * 100 / total))))
 
         result = self.model.align(samples, text, language=language, verbose=None,
                                   regroup=False, progress_callback=progress)

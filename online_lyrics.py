@@ -12,6 +12,7 @@ from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
+from i18n import tr
 from audio_engine import Track, audio_tags, track_identity
 
 
@@ -55,7 +56,7 @@ def _probe(path: Path) -> tuple[str, str, str, float | None]:
 
     with av.open(str(path), mode='r', metadata_errors='ignore') as source:
         if not source.streams.audio:
-            raise ValueError('В файле нет доступной звуковой дорожки.')
+            raise ValueError(tr('В файле нет доступной звуковой дорожки.'))
         stream = source.streams.audio[0]
         tags = audio_tags(source)
         duration = float(stream.duration * stream.time_base) if stream.duration and stream.time_base else None
@@ -233,7 +234,7 @@ class LyricsSearch:
         if isinstance(track, Path):
             title, artist, album, duration = _probe(track)
             if duration is None or duration <= 0:
-                raise AudioDurationUnavailable('Длительность записи отсутствует в метаданных.')
+                raise AudioDurationUnavailable(tr('Длительность записи отсутствует в метаданных.'))
         else:
             title, artist, album = _metadata(track)
             duration = track.duration / 1000
@@ -365,7 +366,7 @@ class LyricsSearch:
         with self.lock:
             now = monotonic()
             if now < state.blocked_until:
-                raise LyricsServiceError(f'{provider} временно недоступен. Повторите поиск позже.')
+                raise LyricsServiceError(tr('{0} временно недоступен. Повторите поиск позже.', provider))
             begin = max(now, state.next_request)
             state.next_request = begin + 1.5
         delay = begin - monotonic()
@@ -373,9 +374,9 @@ class LyricsSearch:
             sleep(delay)
         with self.lock:
             if monotonic() < state.blocked_until:
-                raise LyricsServiceError(f'{provider} временно недоступен. Повторите поиск позже.')
+                raise LyricsServiceError(tr('{0} временно недоступен. Повторите поиск позже.', provider))
         accept = 'text/html, text/plain' if expected is str else 'application/json'
-        request = Request(url, headers={'User-Agent': 'WaveText/1.0.0', 'Accept': accept})
+        request = Request(url, headers={'User-Agent': 'WaveText/1.1.0', 'Accept': accept})
         try:
             with urlopen(request, timeout=8) as response:
                 data = response.read(MAX_RESPONSE_BYTES + 1)
@@ -390,22 +391,22 @@ class LyricsSearch:
             if code == 429:
                 seconds = min(int(retry_after), 86400) if re.fullmatch(r'\d{1,8}', retry_after) else 60
                 self._failed(state, max(1, seconds))
-                raise LyricsServiceError(f'{provider} ограничил частоту запросов. Повторите поиск позже.') from error
+                raise LyricsServiceError(tr('{0} ограничил частоту запросов. Повторите поиск позже.', provider)) from error
             self._failed(state)
-            raise LyricsServiceError(f'{provider} вернул ошибку HTTP {code}.') from error
+            raise LyricsServiceError(tr('{0} вернул ошибку HTTP {1}.', provider, code)) from error
         except (URLError, OSError) as error:
             self._failed(state)
-            raise LyricsServiceError(f'Связь с {provider} недоступна.') from error
+            raise LyricsServiceError(tr('Связь с {0} недоступна.', provider)) from error
         try:
             result = None
             if len(data) <= MAX_RESPONSE_BYTES:
                 result = data.decode('utf-8-sig') if expected is str else json.loads(data)
         except (ValueError, UnicodeError) as error:
             self._failed(state)
-            raise LyricsServiceError(f'{provider} вернул ответ, который не удалось прочитать.') from error
+            raise LyricsServiceError(tr('{0} вернул ответ, который не удалось прочитать.', provider)) from error
         if not isinstance(result, expected):
             self._failed(state)
-            raise LyricsServiceError(f'{provider} вернул ответ неожиданного формата.')
+            raise LyricsServiceError(tr('{0} вернул ответ неожиданного формата.', provider))
         with self.lock:
             state.failures = 0
         return result

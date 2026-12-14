@@ -3,13 +3,14 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
+from i18n import localized_note, tr
 from batch import SONG_LABELS
 from library_actions import search_words
 from wave_style import TYPE, bind_select_all
 
 
 class TrackPanel(ttk.Frame):
-    def __init__(self, parent, studio, languages, models):
+    def __init__(self, parent, studio):
         super().__init__(parent, padding=15, style='Surface.TFrame')
         self.studio = studio
         self.checked = set()
@@ -27,13 +28,13 @@ class TrackPanel(ttk.Frame):
             return bar
 
         top = row()
-        ttk.Label(top, text='Треки', font=(TYPE, 15, 'bold'), style='Panel.TLabel').pack(side='left')
+        ttk.Label(top, text=tr('Треки'), font=(TYPE, 15, 'bold'), style='Panel.TLabel').pack(side='left')
         self.folders = ttk.Combobox(top, state='readonly', textvariable=studio.folder_choice, width=13)
         self.folders.pack(side='left', padx=(14, 7), expand=True, fill='x')
         self.folders.bind('<<ComboboxSelected>>', studio._switch_library_folder)
-        self.browse = ttk.Button(top, text='Открыть папку', command=lambda: studio.choose_folder(run_batch=False))
+        self.browse = ttk.Button(top, text=tr('Открыть папку'), command=lambda: studio.choose_folder(run_batch=False))
         self.browse.pack(side='left')
-        ttk.Label(top, text='Поиск', style='PanelMuted.TLabel').pack(side='left', padx=(18, 7))
+        ttk.Label(top, text=tr('Поиск'), style='PanelMuted.TLabel').pack(side='left', padx=(18, 7))
         self.search = ttk.Entry(top, textvariable=self.query, width=14)
         self.search.pack(side='left', expand=True, fill='x')
         self.search.bind('<Escape>', lambda _: self.query.set(''))
@@ -42,7 +43,7 @@ class TrackPanel(ttk.Frame):
         presets = row()
         self.presets = {}
         for label in ('Выделить все', 'Без LRC', 'С LRC', 'В ожидании', 'Без текста', 'Ошибки', 'Снять'):
-            button = ttk.Button(presets, text=label, command=lambda key=label: self.choose(key))
+            button = ttk.Button(presets, text=tr(label), command=lambda key=label: self.choose(key))
             button.pack(side='left', padx=(0, 6))
             self.presets[label] = button
         self.counter = ttk.Label(presets, style='PanelMuted.TLabel', anchor='e', width=1)
@@ -52,7 +53,7 @@ class TrackPanel(ttk.Frame):
         listing.pack(expand=True, fill='both')
         columns = ('pick', 'name', 'audio', 'lyrics', 'status')
         self.tree = ttk.Treeview(listing, columns=columns, show='headings', selectmode='none', height=4)
-        for key, title, size in zip(columns, ('☐', 'Исполнитель и название', 'Формат', 'Текст', 'Статус'),
+        for key, title, size in zip(columns, ('☐', tr('Исполнитель и название'), tr('Формат'), tr('Текст'), tr('Статус')),
                                     (46, 290, 90, 120, 192)):
             anchor = 'center' if key == 'pick' else 'w'
             self.tree.heading(key, text=title, anchor=anchor)
@@ -79,22 +80,21 @@ class TrackPanel(ttk.Frame):
         self.hint.pack(fill='x', pady=(6, 9))
         settings = row()
         self.menus = []
-        for title, variable, values, width in [('Язык', studio.language, languages, 13),
-                                                ('Модель', studio.model, models, 9)]:
+        for title, variable, width in [(tr('Язык'), studio.language, 13), (tr('Модель'), studio.model, 9)]:
             ttk.Label(settings, text=title, style='PanelMuted.TLabel').pack(side='left', padx=(0, 6))
-            menu = ttk.Combobox(settings, textvariable=variable, values=list(values), state='readonly', width=width)
+            menu = ttk.Combobox(settings, textvariable=variable, values=variable.labels, state='readonly', width=width)
             menu.pack(side='left', padx=(0, 14))
             self.menus.append(menu)
-        self.online = ttk.Checkbutton(settings, text='Текст из сети', variable=studio.batch_online_enabled)
+        self.online = ttk.Checkbutton(settings, text=tr('Текст из сети'), variable=studio.batch_online_enabled)
         self.online.pack(side='left')
-        self.overwrite = ttk.Checkbutton(settings, text='Обновить готовые LRC', variable=self.replace,
+        self.overwrite = ttk.Checkbutton(settings, text=tr('Обновить готовые LRC'), variable=self.replace,
                                          command=self.update_actions)
         self.overwrite.pack(side='right')
         actions = ttk.Frame(self, style='Panel.TFrame')
         actions.pack(fill='x')
-        self.run = ttk.Button(actions, text='Создать LRC', style='Action.TButton', command=self._run)
+        self.run = ttk.Button(actions, text=tr('Создать LRC'), style='Action.TButton', command=self._run)
         self.run.pack(side='right')
-        self.copy = ttk.Button(actions, text='На карту', style='Folder.TButton', command=self._copy)
+        self.copy = ttk.Button(actions, text=tr('На карту'), style='Folder.TButton', command=self._copy)
         self.copy.pack(side='right', padx=8)
         self.progress = ttk.Label(actions, style='PanelMuted.TLabel')
         self.progress.pack(side='right', padx=(0, 6))
@@ -135,10 +135,10 @@ class TrackPanel(ttk.Frame):
 
     def _paint(self, path):
         song = self.studio.library[path]
-        source = ('Черновик' if path in self.studio.library_drafts else 'LRC' if song.lrc else
-                  'TXT' if song.transcript else 'Нет')
+        source = (tr('Черновик') if path in self.studio.library_drafts else 'LRC' if song.lrc else
+                  'TXT' if song.transcript else tr('Нет'))
         self.tree.item(str(path), values=('☑' if path in self.checked else '☐', self.studio._library_track_name(path),
-                                          path.suffix[1:].upper(), source, SONG_LABELS[song.state]), tags=(song.state,))
+                                          path.suffix[1:].upper(), source, tr(SONG_LABELS[song.state])), tags=(song.state,))
 
     def update_song(self, path):
         if self.built:
@@ -268,23 +268,23 @@ class TrackPanel(ttk.Frame):
         count, visible = len(self.checked), len(self.visible)
         total = len(self.studio.library)
         unlocked = not self.studio.busy
-        self.counter.configure(text=f'Выбрано {count} из {visible}')
+        self.counter.configure(text=tr('Выбрано {0} из {1}', count, visible))
         self.tree.heading('pick', text='☑' if count and count == visible else '☐')
         if visible:
             self.empty.place_forget()
         else:
-            self.empty.configure(text='Совпадений нет' if total else 'Идёт сканирование…' if not unlocked else
-                                 'Откройте папку с музыкой, чтобы выбрать треки')
+            self.empty.configure(text=tr('Совпадений нет') if total else tr('Идёт сканирование…') if not unlocked else
+                                 tr('Откройте папку с музыкой, чтобы выбрать треки'))
             self.empty.place(relx=.5, rely=.55, anchor='center')
         targets = count if self.replace.get() else count - len(self.checked_lrc)
-        self.run.configure(text=('Обновить LRC' if self.replace.get() else 'Создать LRC')
+        self.run.configure(text=(tr('Обновить LRC') if self.replace.get() else tr('Создать LRC'))
                            + (f' ({targets})' if count else ''))
-        self.copy.configure(text=f'На карту ({count})' if count else 'На карту')
-        self.scope.configure(text='Готовые LRC будут заменены после подтверждения.' if self.replace.get()
-                             else 'Готовые LRC пропускаются.')
+        self.copy.configure(text=tr('На карту ({0})', count) if count else tr('На карту'))
+        self.scope.configure(text=tr('Готовые LRC будут заменены после подтверждения.') if self.replace.get()
+                             else tr('Готовые LRC пропускаются.'))
         note = self.studio.library[next(iter(self.checked))].note if count == 1 else ''
-        self.hint.configure(text=' '.join(note.split()) or
-                            'Клик или пробел отмечает трек. Двойной клик или Enter открывает редактор.')
+        self.hint.configure(text=' '.join(localized_note(note).split()) or
+                            tr('Клик или пробел отмечает трек. Двойной клик или Enter открывает редактор.'))
         for button, active in ((self.browse, unlocked), (self.folders, unlocked and self.studio.folder_choices),
                                (self.run, unlocked and targets), (self.copy, unlocked and count),
                                (self.overwrite, unlocked and count), (self.online, unlocked)):
