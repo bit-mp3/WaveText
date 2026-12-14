@@ -93,7 +93,6 @@ class LibraryState:
         self.path = path
         self.active = None
         self.card_destination = None
-        self.mark = None
         self.accent = None
         self.ui_language = None
         self.folders: dict[Path, FolderState] = {}
@@ -105,8 +104,6 @@ class LibraryState:
         if not isinstance(data, dict):
             return
         self.card_destination = _absolute_path(data.get('card_destination'))
-        if isinstance(data.get('mark'), str):
-            self.mark = data['mark']
         if isinstance(data.get('accent'), str):
             self.accent = data['accent']
         if isinstance(data.get('ui_language'), str):
@@ -138,7 +135,6 @@ class LibraryState:
         data = {
             'active': str(self.active) if self.active else None,
             'card_destination': str(self.card_destination) if self.card_destination else None,
-            'mark': self.mark,
             'accent': self.accent,
             'ui_language': self.ui_language,
             'folders': {

@@ -4,7 +4,7 @@
 
 Sincroniza la letra de una canción con la grabación y guarda un archivo LRC junto al audio. Puedes ajustar cada frase mientras escuchas la canción o procesar todas las pistas de una carpeta.
 
-**[Descargar WaveText 1.1.1 para Windows x64](https://github.com/bit-mp3/WaveText/releases/download/v1.1.1/WaveText-1.1.1-windows-x64.zip)** · [Notas de la versión y SHA-256](https://github.com/bit-mp3/WaveText/releases/tag/v1.1.1)
+**[Descargar WaveText 1.0.0 para Windows x64](https://github.com/bit-mp3/WaveText/releases/download/v1.0.0/WaveText-1.0.0-vinyl-windows-x64.zip)** · [Notas de la versión y SHA-256](https://github.com/bit-mp3/WaveText/releases/tag/v1.0.0)
 
 La interfaz está disponible en español, inglés y ruso. Puedes sincronizar canciones en **16 idiomas**. El archivo ZIP incluye los dos modelos y funciona sin instalar Python.
 
@@ -12,7 +12,7 @@ La interfaz está disponible en español, inglés y ruso. Puedes sincronizar can
 
 ## Cambiar el idioma de la interfaz
 
-En el menú de la esquina superior derecha, junto a **Aspecto**, elige **Español**, **English** o **Русский**. El cambio es inmediato y se conserva al volver a abrir WaveText. Los perfiles nuevos usan el idioma de Windows o el inglés si ese idioma no está disponible. Los perfiles de la versión 1.0.0 se abren en ruso.
+En el menú de la esquina superior derecha, junto a **Aspecto**, elige **Español**, **English** o **Русский**. El cambio es inmediato y se conserva al volver a abrir WaveText. Los perfiles nuevos usan el idioma de Windows o el inglés si ese idioma no está disponible. Los perfiles existentes conservan el idioma elegido.
 
 Puedes cambiar de idioma mientras se procesa la cola. Se mantienen las pistas seleccionadas, los borradores y el idioma de la canción. También se traducen los errores de búsqueda guardados y los informes abiertos. Los cuadros de diálogo y mensajes del sistema pueden aparecer en el idioma de Windows.
 
@@ -25,6 +25,10 @@ Puedes cambiar de idioma mientras se procesa la cola. Se mantienen las pistas se
 5. Elige **Por línea** o **Por palabra** y pulsa **Guardar LRC**. Copia `Noche.lrc` y `Noche.flac` en la misma carpeta del reproductor.
 
 Prueba primero el modo por líneas. La compatibilidad con Enhanced LRC depende del reproductor y del firmware. Si la voz se interrumpe durante diez segundos o más, puedes activar una cuenta atrás de tres segundos.
+
+### Seguir la letra
+
+El reproductor está arriba en **Editor**, **Pistas** y **Archivos**. La línea actual aparece sobre la forma de onda. Las frases largas se ajustan al ancho de la ventana. Si hay tiempos por palabra, la palabra actual aparece subrayada y en el color elegido. Cuando no hay tiempos, queda más espacio para la biblioteca.
 
 ### Revisar los tiempos y comparar letras
 
@@ -49,7 +53,7 @@ En **Pistas**, pulsa **Abrir carpeta**. La lista incluye las subcarpetas. Haz cl
 
 Puedes cambiar de pestaña sin alterar la cola en curso. Para sustituir un LRC, activa **Sustituir LRC existentes** y confirma la operación. El archivo solo se sustituye si la sincronización termina correctamente. Los cambios del borrador tienen prioridad sobre la letra del LRC existente. Pulsa **Parar tras la pista** para terminar la pista en curso y conservar los archivos ya creados. Para reintentar las que fallaron, pulsa **Errores**, revisa el modelo y elige **Crear LRC**.
 
-En **Aspecto** puedes elegir el color de la interfaz y el icono de la ventana. WaveText guarda ambas preferencias.
+Elige el color de la interfaz en **Aspecto** en la barra superior. El logotipo de vinilo y el icono de la ventana cambian de color al mismo tiempo. WaveText recuerda tu elección.
 
 ## Carpetas y trabajo guardado
 

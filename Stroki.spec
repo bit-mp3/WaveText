@@ -8,9 +8,11 @@ root = Path(SPECPATH)
 entry = root / 'stroki.py'
 
 datas = collect_data_files('faster_whisper')
-datas.append((str(root / 'assets' / 'marks' / 'colors'), 'assets/marks/colors'))
-datas.extend((str(path), 'assets/marks') for pattern in ('*-40.png', '*.ico')
-             for path in (root / 'assets' / 'marks').glob(pattern))
+marks = root / 'assets' / 'marks'
+for folder in (marks / 'colors').iterdir():
+    if folder.is_dir():
+        for asset in ('2-Groove-40.png', '2-Groove.ico'):
+            datas.append((str(folder / asset), f'assets/marks/colors/{folder.name}'))
 for package in ('faster-whisper', 'stable-ts', 'ctranslate2', 'av', 'torch', 'torchaudio'):
     datas.extend(copy_metadata(package))
 
@@ -42,7 +44,7 @@ exe = EXE(
     name='WaveText',
     console=False,
     upx=False,
-    icon=str(root / 'assets' / 'marks' / '4-Sync.ico'),
+    icon=str(root / 'assets' / 'marks' / '2-Groove.ico'),
     version=str(root / 'assets' / 'wavetext-version.txt'),
 )
 coll = COLLECT(exe, a.binaries, a.datas, name='WaveText', upx=False)

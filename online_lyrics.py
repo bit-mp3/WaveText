@@ -376,7 +376,7 @@ class LyricsSearch:
             if monotonic() < state.blocked_until:
                 raise LyricsServiceError(tr('{0} временно недоступен. Повторите поиск позже.', provider))
         accept = 'text/html, text/plain' if expected is str else 'application/json'
-        request = Request(url, headers={'User-Agent': 'WaveText/1.1.1', 'Accept': accept})
+        request = Request(url, headers={'User-Agent': 'WaveText/1.0.0', 'Accept': accept})
         try:
             with urlopen(request, timeout=8) as response:
                 data = response.read(MAX_RESPONSE_BYTES + 1)

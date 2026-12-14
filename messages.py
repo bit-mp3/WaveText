@@ -2,11 +2,6 @@
 
 MESSAGES = {
     'Язык интерфейса изменён.': ('Interface language changed.', 'Idioma de la interfaz actualizado.'),
-    'Трек': ('Track', 'Pista'),
-    'Винил': ('Vinyl', 'Vinilo'),
-    'Кавычки': ('Quotes', 'Comillas'),
-    'Таймкод': ('Timecode', 'Código'),
-    'Складка': ('Fold', 'Pliegue'),
     'Русский': ('Russian', 'Ruso'),
     'Английский': ('English', 'Inglés'),
     'Испанский': ('Spanish', 'Español'),
@@ -33,13 +28,9 @@ MESSAGES = {
     'Откройте аудиофайл или выберите папку с музыкой.': (
         'Open an audio file or choose a music folder.',
         'Abre un archivo de audio o elige una carpeta de música.'),
-    'Значок окна сохранён. Выбран вариант «{0}».': (
-        'Window icon saved. Selected “{0}”.',
-        'Icono guardado. Elegiste «{0}».'),
     'Цвет интерфейса и значка окна сохранён. Выбран цвет «{0}».': (
         'Interface and icon color set to {0}.',
         'Color de la interfaz y del icono guardado en {0}.'),
-    'Значок окна': ('Window icon', 'Icono de la ventana'),
     'Цвет интерфейса': ('Accent color', 'Color de la interfaz'),
     'Редактор': ('Editor', 'Editor'),
     'Треки': ('Tracks', 'Pistas'),

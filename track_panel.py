@@ -207,7 +207,7 @@ class TrackPanel(ttk.Frame):
     def _click(self, event):
         item = self.tree.identify_row(event.y)
         if item and self.tree.identify_region(event.x, event.y) == 'cell':
-            self.studio._outside_marks(event)
+            self.studio._outside_appearance(event)
             self.tree.focus_set()
             self.tree.focus(item)
             return self._toggle_focused()

@@ -19,6 +19,17 @@ TYPE = 'Segoe UI'
 MONO = 'Consolas'
 
 
+def lyric_inset(text, width, measure):
+    """Balance two visual lines without changing the text or its word offsets."""
+    if not width < measure(text) < width * 2:
+        return 0
+    middle = len(text) // 2
+    breaks = (text.rfind(' ', 0, middle + 1), text.find(' ', middle))
+    widest = min((max(measure(text[:i]), measure(text[i + 1:])) for i in breaks if i > 0),
+                 default=width)
+    return max(0, (width - widest) // 2 - 2)
+
+
 def _chunk(tag, data):
     return pack('!I', len(data)) + tag + data + pack('!I', zlib.crc32(tag + data))
 
@@ -134,7 +145,7 @@ def apply_style(root, palette='mint'):
     button('Action.TButton', accent, mix(accent, INK, .28), mix(accent, BG, .15), BG, INK, bold, 12, (15, 8))
     button('Folder.TButton', tint, hover, pressed, accent, accent, bold, 10, (12, 7))
     button('Nav.TButton', BG, '#202c3b', '#243243', MUTED, accent, bold, 12, (14, 8))
-    style.configure('Brand.Nav.TButton', foreground=INK, font=(TYPE, 18, 'bold'))
+    style.configure('Brand.TLabel', background=BG, foreground=INK, font=(TYPE, 18, 'bold'))
     style.configure('Top.TButton', background=BG)
     style.map('Top.TButton', background=[('', BG)])
     button('Current.TButton', tint, hover, pressed, accent, accent, bold, 12, (14, 8))

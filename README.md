@@ -4,7 +4,7 @@
 
 Create timed lyrics for your music player. Give WaveText a recording and its lyrics, check the timing while you listen, then save an LRC file beside the song. You can also process a whole music folder and skip tracks that already have lyrics.
 
-**[Download WaveText 1.1.1 for Windows x64](https://github.com/bit-mp3/WaveText/releases/download/v1.1.1/WaveText-1.1.1-windows-x64.zip)** · [Release notes and SHA-256](https://github.com/bit-mp3/WaveText/releases/tag/v1.1.1)
+**[Download WaveText 1.0.0 for Windows x64](https://github.com/bit-mp3/WaveText/releases/download/v1.0.0/WaveText-1.0.0-vinyl-windows-x64.zip)** · [Release notes and SHA-256](https://github.com/bit-mp3/WaveText/releases/tag/v1.0.0)
 
 Choose **English**, **Русский** or **Español** for the interface. WaveText can align lyrics in **16 languages**. The Windows ZIP includes both speech models and runs on a CPU without a separate Python installation.
 
@@ -12,7 +12,7 @@ Choose **English**, **Русский** or **Español** for the interface. WaveTe
 
 ## Switch the interface language
 
-Use the menu at the top right, next to **Appearance**. Choose **English**, **Русский** or **Español**. Changes take effect immediately and persist across restarts. On a new profile, WaveText follows the Windows display language and falls back to English. Profiles from 1.0.0 start in Russian.
+Use the menu at the top right, next to **Appearance**. Choose **English**, **Русский** or **Español**. Changes take effect immediately and persist across restarts. On a new profile, WaveText follows the Windows display language and falls back to English. Existing profiles keep their saved language.
 
 You can switch while a queue is running. Your track selection, drafts and song language stay the same. Saved search errors and open reports also update when you switch. Native Windows dialogs and system errors may follow the Windows display language.
 
@@ -25,6 +25,12 @@ You can switch while a queue is running. Your track selection, drafts and song l
 5. Choose **By line** (standard LRC) or **By word** (Enhanced LRC), then **Save LRC**. Keep `Night.lrc` alongside `Night.flac` on your player.
 
 For a first test, use line timing. Support for per-word timestamps varies by player and firmware. You can also enable a three-second countdown before vocals resume after a gap of at least ten seconds.
+
+### Follow the lyrics
+
+The player stays at the top in **Editor**, **Tracks** and **Files**. The current line appears above the waveform. Long lines wrap to fit the window. With word timing, the current word is underlined and shown in your accent color. Without timestamps, the player leaves more space for the library.
+
+Open **Appearance** in the top bar to choose an accent color. The vinyl logo and the window icon change with it.
 
 ### Check timing and compare lyrics
 
@@ -49,7 +55,7 @@ Open **Tracks** and choose **Open folder**. Subfolders are included. Click a row
 
 You can switch tabs or change the selection while the queue runs. The running job keeps its original list. **Stop after track** lets the current track finish and keeps completed files. To retry failures, click **Errors**, check the model and click **Create LRC**. To replace existing LRC files, select **Replace existing LRC** and confirm the replacement. Replacement only happens after a successful sync. A corrected draft takes priority over lyrics from an existing LRC.
 
-[Queue preview](docs/images/queue.png) · [Window icons and accent colors](docs/images/colors.png)
+[Queue preview](docs/images/queue.png) · [Accent colors](docs/images/colors.png)
 
 ## Folders and saved work
 

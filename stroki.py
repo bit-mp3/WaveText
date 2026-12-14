@@ -8,7 +8,7 @@ import os
 import sys
 import tempfile
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, font, messagebox, ttk
 
 from i18n import Choice, UI_LANGUAGES, localized_note, relabel_controls, set_language, system_language, tr
 from audio_engine import (AUDIO_EXTENSIONS, COVER_SIZE, Aligner, Playback, prepare_audio,
@@ -25,12 +25,12 @@ from online_lyrics import LyricsSearch
 from studio_dialogs import show_lyric_versions, show_operation_notes, show_report
 from track_panel import TrackPanel
 from wave_style import (BG, EDGE, EDITOR, GRID, INK, MONO, MUTED, PALETTES, PANEL,
-                        TYPE, WAVE, apply_style, bind_select_all, mix)
+                        TYPE, WAVE, apply_style, bind_select_all, lyric_inset, mix)
 
 
 APP_NAME = 'WaveText'
 ASSETS = Path(__file__).resolve().parent / 'assets'
-MARKS = {'1-Track': 'Трек', '2-Groove': 'Винил', '3-Quotes': 'Кавычки', '4-Sync': 'Таймкод', '5-Fold': 'Складка'}
+VINYL = '2-Groove'
 LANGUAGES = {'Русский': 'ru', 'Английский': 'en', 'Испанский': 'es', 'Французский': 'fr',
              'Немецкий': 'de', 'Итальянский': 'it', 'Португальский': 'pt', 'Украинский': 'uk',
              'Польский': 'pl', 'Японский': 'ja', 'Корейский': 'ko', 'Китайский': 'zh',
@@ -131,59 +131,43 @@ class Studio:
         if self.library_session.active is not None:
             self.root.after_idle(self._restore_library)
 
-    def _load_icons(self):
-        self.icon_dir = ASSETS / 'marks' / 'colors' / self.palette
-        self.marks_ui = {key: tk.PhotoImage(master=self.root, file=str(self.icon_dir / (key + '-40.png')))
-                         for key in MARKS}
-
-    def _set_mark(self, key):
-        self.logo = self.marks_ui[key]
+    def _apply_vinyl(self):
+        folder = ASSETS / 'marks' / 'colors' / self.palette
+        self.logo = tk.PhotoImage(master=self.root, file=str(folder / (VINYL + '-40.png')))
+        self.brand.configure(image=self.logo)
         if sys.platform == 'win32':
-            ico = str(self.icon_dir / (key + '.ico'))
+            ico = str(folder / (VINYL + '.ico'))
             self.root.iconbitmap(default=ico)
             self.root.iconbitmap(ico)
         else:
             self.root.iconphoto(True, self.logo)
-        self.brand.configure(image=self.logo)
-        self.mark_choice.set(key)
 
-    def _choose_mark(self, opener=None):
-        if self.mark_panel.winfo_ismapped():
-            self._hide_marks()
+    def _toggle_appearance(self):
+        if self.color_panel.winfo_ismapped():
+            self._hide_appearance()
             return
-        self.mark_opener = opener or self.brand
-        right = self.mark_opener == self.appearance
-        self.mark_panel.place(in_=self.mark_opener, relx=int(right), rely=1, y=8, anchor='ne' if right else 'nw')
-        self.mark_panel.lift()
-        self.mark_buttons[self.mark_choice.get()].focus_set()
+        self.color_panel.place(in_=self.appearance, relx=1, rely=1, y=8, anchor='ne')
+        self.color_panel.lift()
+        self.color_buttons[self.palette].focus_set()
 
-    def _hide_marks(self, *_):
-        self.mark_panel.place_forget()
-        self.mark_opener.focus_set()
+    def _hide_appearance(self):
+        self.color_panel.place_forget()
+        self.appearance.focus_set()
 
-    def _outside_marks(self, event):
-        if (self.mark_panel.winfo_ismapped() and event.widget not in (self.brand, self.appearance)
-                and not str(event.widget).startswith(str(self.mark_panel))):
-            self.mark_panel.place_forget()
-
-    def _change_mark(self, key):
-        self._hide_marks()
-        self._set_mark(key)
-        self.library_session.mark = key
-        self._remember_library()
-        if self._save_library():
-            self.status.set(tr('Значок окна сохранён. Выбран вариант «{0}».', tr(MARKS[key])))
+    def _outside_appearance(self, event):
+        if (self.color_panel.winfo_ismapped() and event.widget != self.appearance
+                and not str(event.widget).startswith(str(self.color_panel))):
+            self.color_panel.place_forget()
 
     def _change_accent(self, palette):
+        if self.color_panel.winfo_ismapped():
+            self._hide_appearance()
         if palette == self.palette:
             return
         self.palette = palette
         label, self.accent = PALETTES[palette]
         self.theme_images = apply_style(self.root, palette)
-        self._load_icons()
-        self._set_mark(self.mark_choice.get())
-        for key, button in self.mark_buttons.items():
-            button.configure(image=self.marks_ui[key])
+        self._apply_vinyl()
         for key, button in self.color_buttons.items():
             button.configure(style='Folder.TButton' if key == palette else 'TButton')
         self.text.configure(highlightcolor=self.accent, selectbackground=mix(EDITOR, self.accent, .24))
@@ -250,27 +234,13 @@ class Studio:
         shell.pack(expand=True, fill='both')
         header = ttk.Frame(shell)
         header.pack(fill='x', pady=(0, 10))
-        self._load_icons()
-        self.mark_choice = tk.StringVar(self.root)
-        self.brand = ttk.Button(header, text='  ' + APP_NAME + '  ▾', compound='left', command=self._choose_mark,
-                                style='Brand.Nav.TButton', cursor='hand2', padding=(6, 2))
-        self.brand.pack(side='left', padx=(0, 15))
-        self.mark_opener = self.brand
-        self._set_mark(self.library_session.mark if self.library_session.mark in MARKS else '4-Sync')
-        self.mark_panel = ttk.Frame(shell, padding=12, style='Surface.TFrame')
-        self.mark_buttons = {}
-        ttk.Label(self.mark_panel, text=tr('Значок окна'), font=(TYPE, 11, 'bold'),
-                  style='Panel.TLabel').pack(anchor='w', pady=(0, 7))
-        symbols = ttk.Frame(self.mark_panel, style='Panel.TFrame')
-        symbols.pack(fill='x')
-        for key, label in MARKS.items():
-            button = ttk.Button(symbols, text=tr(label), image=self.marks_ui[key], compound='top',
-                                command=lambda choice=key: self._change_mark(choice), width=9)
-            button.pack(side='left', padx=3)
-            self.mark_buttons[key] = button
-        ttk.Label(self.mark_panel, text=tr('Цвет интерфейса'), font=(TYPE, 11, 'bold'),
-                  style='Panel.TLabel').pack(anchor='w', pady=(12, 7))
-        colors = ttk.Frame(self.mark_panel, style='Panel.TFrame')
+        self.brand = ttk.Label(header, text='  ' + APP_NAME, compound='left', style='Brand.TLabel')
+        self.brand.pack(side='left', padx=(4, 23))
+        self._apply_vinyl()
+        self.color_panel = ttk.Frame(shell, padding=12, style='Surface.TFrame')
+        ttk.Label(self.color_panel, text=tr('Цвет интерфейса'), font=(TYPE, 11, 'bold'),
+                  style='Panel.TLabel').pack(anchor='w', padx=3, pady=(0, 7))
+        colors = ttk.Frame(self.color_panel, style='Panel.TFrame')
         colors.pack(fill='x')
         self.color_buttons = {}
         for key, (label, color) in PALETTES.items():
@@ -282,8 +252,8 @@ class Studio:
             button.swatch = swatch
             button.pack(side='left', padx=3)
             self.color_buttons[key] = button
-        self.root.bind('<ButtonPress-1>', self._outside_marks, add='+')
-        self.root.bind('<Escape>', lambda _: self._hide_marks() if self.mark_panel.winfo_ismapped() else None, add='+')
+        self.root.bind('<ButtonPress-1>', self._outside_appearance, add='+')
+        self.root.bind('<Escape>', lambda _: self._hide_appearance() if self.color_panel.winfo_ismapped() else None, add='+')
         self.editor_button = ttk.Button(header, text=tr('Редактор'), style='Current.TButton',
                                         command=lambda: self._show_mode(False))
         self.editor_button.pack(side='left')
@@ -296,13 +266,14 @@ class Studio:
         self.card_check = ttk.Button(header, text=tr('Проверить карту'), style='Top.TButton', command=self.check_card)
         self.card_check.pack(side='right')
         self.appearance = ttk.Button(header, text=tr('Оформление'), style='Nav.TButton',
-                                     command=lambda: self._choose_mark(self.appearance))
+                                     command=self._toggle_appearance)
         self.appearance.pack(side='right', padx=5)
         self.ui_menu = ttk.Combobox(header, values=tuple(UI_LANGUAGES.values()), state='readonly', width=9)
         self.ui_menu.set(UI_LANGUAGES[self.ui_language])
         self.ui_menu.pack(side='right', padx=(3, 0))
         self.ui_menu.bind('<<ComboboxSelected>>', self._change_language)
 
+        self._layout_player(shell)
         self.content = ttk.Frame(shell)
         self.content.pack(fill='both', expand=True)
         self.workspace = ttk.Frame(self.content)
@@ -331,7 +302,6 @@ class Studio:
         self.open_audio = ttk.Button(track_bar, text=tr('Открыть аудио'), command=self.choose_audio)
         self.open_audio.grid(row=0, column=2)
         self.tracks = TrackPanel(self.content, self)
-        self._layout_player(shell)
         self.tabs = ttk.Notebook(editor)
         self.tabs.pack(fill='both', expand=True)
         self.tabs.enable_traversal()
@@ -430,26 +400,34 @@ class Studio:
         self.status_label.pack(side='left', fill='x', expand=True)
 
     def _layout_player(self, shell):
-        transport = self.transport = ttk.Frame(shell, padding=(14, 8, 14, 7), style='Surface.TFrame')
-        transport.pack(fill='x', pady=(11, 0))
-        row = ttk.Frame(transport, style='Panel.TFrame')
-        row.pack(fill='x')
+        self.transport = ttk.Frame(shell, padding=(15, 7, 15, 8), style='Surface.TFrame')
+        self.transport.pack(fill='x', pady=(0, 11))
+        self.transport.columnconfigure(0, weight=1)
+        self.lyric_fonts = [font.Font(self.root, family=TYPE, size=size, weight='bold')
+                            for size in (24, 19, 16)]
+        # Keep the controls still when a long line wraps or the active word changes.
+        height = 2 * self.lyric_fonts[1].metrics('linespace') + 4
+        self.lyric_area = ttk.Frame(self.transport, height=height, style='Panel.TFrame')
+        self.lyric_area.grid(row=0, column=0, sticky='ew')
+        self.preview = tk.Text(self.lyric_area, width=1, height=1, wrap='word', font=self.lyric_fonts[0],
+                               takefocus=False, bg=PANEL, fg=INK, padx=4, pady=0, borderwidth=0,
+                               highlightthickness=0, relief='flat', cursor='arrow', state='disabled')
+        self.preview.tag_configure('active', foreground=self.accent)
+        self.preview.tag_configure('word', underline=True)
+        self.preview.tag_configure('center', justify='center')
+        self.preview.place(relwidth=1, rely=.5, anchor='w')
+        self.preview.bind('<Configure>', self._fit_preview)
+        self._show_preview()
+
+        row = ttk.Frame(self.transport, style='Panel.TFrame')
+        row.grid(row=1, column=0, sticky='ew')
         self.play = ttk.Button(row, text=tr('Слушать'), style='Action.TButton', width=9, command=self.toggle_play)
         self.play.pack(side='left')
         ttk.Label(row, textvariable=self.time_display, style='PanelMuted.TLabel',
                   font=(MONO, 11)).pack(side='right')
-        preview_frame = ttk.Frame(row, height=46, style='Panel.TFrame')
-        preview_frame.pack(side='left', fill='x', expand=True, padx=8)
-        self.preview = tk.Text(preview_frame, width=1, height=1, wrap='word', font=(TYPE, 12, 'bold'), takefocus=False,
-                               bg=PANEL, fg=MUTED, padx=10, pady=1, relief='flat', state='disabled')
-        self.preview.tag_configure('active', foreground=self.accent)
-        self.preview.tag_configure('center', justify='center')
-        self.preview.place(relwidth=1, rely=.5, anchor='w')
-        preview_frame.bind('<Configure>', self._fit_preview)
-        self._show_preview()
-        self.waveform = tk.Canvas(transport, bg=PANEL, height=60, highlightthickness=1, cursor='hand2',
+        self.waveform = tk.Canvas(row, bg=PANEL, height=56, highlightthickness=1, cursor='hand2',
                                   highlightbackground=PANEL, highlightcolor=self.accent, takefocus=True)
-        self.waveform.pack(fill='x', pady=(3, 0))
+        self.waveform.pack(side='left', fill='x', expand=True, padx=14)
         self.waveform.bind('<Configure>', self._draw_wave)
         self.waveform.bind('<Button-1>', self._seek_click)
         self.waveform.bind('<Left>', lambda _: self.seek(self.position - 5000))
@@ -457,9 +435,29 @@ class Studio:
         self.waveform.bind('<space>', lambda _: self.toggle_play())
 
     def _fit_preview(self, _=None):
-        if self.last_preview:
-            length = self.preview.tk.call('font', 'measure', self.preview.cget('font'), self.last_preview[0])
-            self.preview.configure(height=2 if length > self.preview.master.winfo_width() - 24 else 1)
+        if not self.last_preview or not self.marks or self.preview.winfo_width() < 12:
+            return
+        text = self.last_preview[0]
+        width = self.preview.winfo_width() - 10
+        large, regular, compact = self.lyric_fonts
+        selected = large if large.measure(text) <= width else regular
+        inset = lyric_inset(text, width, selected.measure) if selected is regular else 0
+        self.preview.tag_configure('center', lmargin1=inset, lmargin2=inset, rmargin=inset)
+        self.preview.configure(font=selected)
+        rows = self._preview_rows()
+        if rows > 2:
+            self.preview.tag_configure('center', lmargin1=0, lmargin2=0, rmargin=0)
+            self.preview.configure(font=compact)
+            rows = self._preview_rows()
+        self.preview.configure(height=min(3, rows))
+        height = max(2 * regular.metrics('linespace'), min(3, rows) * compact.metrics('linespace'))
+        self.lyric_area.configure(height=height + 4)
+        if self.preview.tag_ranges('active'):
+            self.preview.see('active.first')
+
+    def _preview_rows(self):
+        # Text.count wraps a single Tk result differently across Python versions.
+        return int(self.preview.tk.call(self.preview, 'count', '-update', '-displaylines', '1.0', 'end'))
 
     def _layout_library(self, workspace):
         self.sidebar = ttk.Frame(workspace, padding=(14, 12), style='Surface.TFrame')
@@ -1405,7 +1403,7 @@ class Studio:
 
     def _save_library(self):
         if not (self.library_session.folders or self.library_session.card_destination
-                or self.library_session.mark or self.library_session.accent or self.library_session.ui_language):
+                or self.library_session.accent or self.library_session.ui_language):
             return True
         try:
             self.library_session.save()
@@ -1883,20 +1881,30 @@ class Studio:
                     active = (0, len(text))
         if (text, active) == self.last_preview:
             return
+        changed_line = self.last_preview is None or self.last_preview[0] != text
         self.last_preview = (text, active)
-        self._fit_preview()
-        self.preview.configure(state='normal')
-        self.preview.delete('1.0', 'end')
-        self.preview.insert('1.0', text)
-        self.preview.tag_add('center', '1.0', 'end')
+        if not self.marks:
+            self.lyric_area.grid_remove()
+        elif not self.lyric_area.winfo_manager():
+            self.lyric_area.grid()
+        if changed_line:
+            self.preview.configure(state='normal')
+            self.preview.delete('1.0', 'end')
+            self.preview.insert('1.0', text)
+            self.preview.tag_add('center', '1.0', 'end')
+            self.preview.configure(state='disabled')
+            self._fit_preview()
+        self.preview.tag_remove('active', '1.0', 'end')
+        self.preview.tag_remove('word', '1.0', 'end')
         if active:
             start, end = active
             # Tk counts UTF-16 code units on Windows.
             first = len(text[:start].encode('utf-16-le')) // 2
             last = len(text[:end].encode('utf-16-le')) // 2
             self.preview.tag_add('active', f'1.{first}', f'1.{last}')
+            if start or end < len(text):
+                self.preview.tag_add('word', f'1.{first}', f'1.{last}')
             self.preview.see(f'1.{first}')
-        self.preview.configure(state='disabled')
 
     def seek(self, position):
         if not self.track:
