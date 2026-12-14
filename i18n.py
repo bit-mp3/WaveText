@@ -9,6 +9,7 @@ from messages import MESSAGES
 
 
 UI_LANGUAGES = {'ru': 'Русский', 'en': 'English', 'es': 'Español'}
+LYRICS_PROVIDERS = ('LRCLIB', 'Lyrics.ovh', 'Better Lyrics', 'LyricsHub', 'Pesni.net')
 _COLUMNS = {'en': 0, 'es': 1}
 _language = 'ru'
 
@@ -39,6 +40,19 @@ def tr(source, *values):
     # Background jobs use the locale code without calling Tk from a worker.
     template = translated(source, _language)
     return template.format(*values) if values else template
+
+
+class ReportText(str):
+    """Keep live report data string-compatible while retaining the original arguments."""
+
+    def __new__(cls, source, *values):
+        result = super().__new__(cls, tr(source, *values))
+        result.source = source
+        result.values = values
+        return result
+
+    def render(self):
+        return tr(self.source, *(v.render() if isinstance(v, ReportText) else v for v in self.values))
 
 
 class Choice(tk.StringVar):
@@ -86,24 +100,58 @@ def relabel_controls(root, old_language):
         elif isinstance(widget, tk.Toplevel):
             if widget.title() in captions:
                 widget.title(captions[widget.title()])
+            widget.event_generate('<<LanguageChanged>>')
         for child in widget.winfo_children():
             visit(child)
 
     visit(root)
 
 
+_NOTE_KEYS = {translated(key, lang): key for key in MESSAGES if '{' not in key for lang in UI_LANGUAGES}
+
+
+def _note_patterns():
+    # Older libraries store fully formatted strings. Only parse known application
+    # messages at sentence boundaries, never arbitrary file names or lyrics.
+    provider = '(' + '|'.join(map(re.escape, LYRICS_PROVIDERS)) + ')'
+    signatures = {
+        'Текст из {0} сохранён рядом с песней.': provider,
+        'Метки для проверки: {0}.': r'(\d+)',
+        'Загрузка модели. {0}': r'([\s\S]+)',
+        '{0} временно недоступен. Повторите поиск позже.': provider,
+        '{0} ограничил частоту запросов. Повторите поиск позже.': provider,
+        '{0} вернул ошибку HTTP {1}.': provider,
+        'Связь с {0} недоступна.': provider,
+        '{0} вернул ответ, который не удалось прочитать.': provider,
+        '{0} вернул ответ неожиданного формата.': provider,
+    }
+    for key, first in signatures.items():
+        for lang in UI_LANGUAGES:
+            pattern = re.escape(translated(key, lang))
+            pattern = pattern.replace(re.escape('{0}'), first).replace(re.escape('{1}'), r'(\d{3})')
+            yield key, re.compile(pattern + r'(?= |$)')
+
+
+_NOTE_PATTERNS = tuple(_note_patterns())
+
+
 def localized_note(note):
-    """Read persisted outcomes, including the combined provider/timing notes from 1.0."""
+    """Translate a live report or a saved sequence of provider and timing messages."""
+    if isinstance(note, ReportText):
+        return note.render()
     if not note:
         return ''
-    for lang in UI_LANGUAGES:
-        for template in ('Текст из {0} сохранён рядом с песней.', 'Метки для проверки: {0}.'):
-            prefix, suffix = translated(template, lang).split('{0}')
-            match = re.fullmatch(re.escape(prefix) + r'([\w. -]+?)' + re.escape(suffix) + r'(?: (.*))?', note)
+    parts = []
+    offset = 0
+    while offset < len(note):
+        for key, pattern in _NOTE_PATTERNS:
+            match = pattern.match(note, offset)
             if match:
-                head = tr(template, match[1])
-                return head + (' ' + localized_note(match[2]) if match[2] else '')
-    return tr(_NOTE_KEYS.get(note, note))
-
-
-_NOTE_KEYS = {translated(key, lang): key for key in MESSAGES if '{' not in key for lang in UI_LANGUAGES}
+                parts.append(tr(key, *match.groups()))
+                offset = match.end() + 1
+                break
+        else:
+            tail = note[offset:]
+            parts.append(tr(_NOTE_KEYS.get(tail, tail)))
+            break
+    return ' '.join(parts)

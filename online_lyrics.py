@@ -12,7 +12,7 @@ from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
-from i18n import tr
+from i18n import LYRICS_PROVIDERS, tr
 from audio_engine import Track, audio_tags, track_identity
 
 
@@ -220,7 +220,7 @@ def _ttml_text(value: str) -> str:
 class LyricsSearch:
     def __init__(self):
         self.lock = Lock()
-        self.providers = {name: ProviderState() for name in ('LRCLIB', 'Lyrics.ovh', 'Better Lyrics', 'LyricsHub', 'Pesni.net')}
+        self.providers = {name: ProviderState() for name in LYRICS_PROVIDERS}
 
     def find(self, track: Track | Path, *, cancelled: Callable[[], bool] | None = None) -> LyricsMatch | None:
         return next(self._matches(track, cancelled, versions=False), None)
@@ -376,7 +376,7 @@ class LyricsSearch:
             if monotonic() < state.blocked_until:
                 raise LyricsServiceError(tr('{0} временно недоступен. Повторите поиск позже.', provider))
         accept = 'text/html, text/plain' if expected is str else 'application/json'
-        request = Request(url, headers={'User-Agent': 'WaveText/1.1.0', 'Accept': accept})
+        request = Request(url, headers={'User-Agent': 'WaveText/1.1.1', 'Accept': accept})
         try:
             with urlopen(request, timeout=8) as response:
                 data = response.read(MAX_RESPONSE_BYTES + 1)

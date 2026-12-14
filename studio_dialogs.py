@@ -5,7 +5,8 @@ import tkinter as tk
 from tkinter import ttk
 import unicodedata
 
-from i18n import tr
+from i18n import ReportText, localized_note, tr
+
 
 def _dialog(root, title, size, *, modal=True):
     window = tk.Toplevel(root)
@@ -25,8 +26,16 @@ def show_operation_notes(root, notes):
     style = ttk.Style(frame)
     body = tk.Text(frame, width=55, height=10, wrap='word', padx=8, pady=7, relief='flat',
                    bg=style.lookup('Treeview', 'fieldbackground'), fg=style.lookup('Treeview', 'foreground'))
-    body.insert('1.0', '\n\n'.join(notes))
-    body.configure(state='disabled')
+    def refresh(_=None):
+        position = body.yview()[0]
+        body.configure(state='normal')
+        body.delete('1.0', 'end')
+        body.insert('1.0', '\n\n'.join(map(localized_note, notes)))
+        body.configure(state='disabled')
+        body.yview_moveto(position)
+
+    refresh()
+    window.bind('<<LanguageChanged>>', refresh)
     scroll = ttk.Scrollbar(frame, orient='vertical', command=body.yview)
     body.configure(yscrollcommand=scroll.set)
     scroll.pack(side='right', fill='y')
@@ -85,7 +94,8 @@ def _work(window, job, receive, *, modal=True):
 
 def show_report(root, title, column, task, open_track=None):
     window, panel = _dialog(root, title, (690, 415), modal=False)
-    summary = tk.StringVar(window, value=tr('Чтение файлов…'))
+    message = ReportText('Чтение файлов…')
+    summary = tk.StringVar(window, value=message)
     ttk.Label(panel, textvariable=summary, style='Panel.TLabel', wraplength=650).pack(anchor='w', pady=(0, 9))
     frame = ttk.Frame(panel, style='Panel.TFrame')
     frame.pack(fill='both', expand=True)
@@ -111,7 +121,7 @@ def show_report(root, title, column, task, open_track=None):
         selection = table.selection()
         row = rows[int(selection[0])] if selection else None
         path.set(str(row.path) if row else '')
-        detail.set(row.detail if row else '')
+        detail.set(localized_note(row.detail) if row else '')
         if open_track is not None:
             open_button.state(['!disabled'] if row and row.folder is not None else ['disabled'])
         return row
@@ -129,18 +139,31 @@ def show_report(root, title, column, task, open_track=None):
         table.bind('<Double-1>', lambda event: open_selected() if table.identify_row(event.y) else None)
     table.bind('<<TreeviewSelect>>', select)
 
+    def refresh(_=None):
+        summary.set(localized_note(message))
+        for index, row in enumerate(rows):
+            table.item(str(index), text=localized_note(row.label),
+                       values=(row.path.name or str(row.path), localized_note(row.detail)))
+        select()
+
+    window.bind('<<LanguageChanged>>', refresh)
+
     def receive(kind, value):
+        nonlocal message
         if kind == 'progress':
-            summary.set(value)
+            message = value
+            summary.set(localized_note(message))
             return
         close_button.configure(text=tr('Закрыть'))
         if kind == 'error':
-            summary.set(tr('Проверку не удалось завершить. {0}', value))
+            message = ReportText('Проверку не удалось завершить. {0}', value)
+            summary.set(message)
             return
-        summary.set(value.summary)
+        message = value.summary
         rows.extend(value.rows)
-        for index, row in enumerate(rows):
-            table.insert('', 'end', iid=str(index), text=row.label, values=(row.path.name or str(row.path), row.detail))
+        for index in range(len(rows)):
+            table.insert('', 'end', iid=str(index))
+        refresh()
         if rows:
             table.selection_set('0')
             table.focus('0')

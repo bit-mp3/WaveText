@@ -1590,7 +1590,8 @@ class Studio:
     def _apply_online_text(self, text, source):
         self.tabs.select(self.text_tab)
         self._insert_text(text)
-        self.status.set(tr('Текст из {0} добавлен. Проверьте его и нажмите «Синхронизировать».', source))
+        self.status.set(tr('Текст из {0} добавлен. Проверьте его и нажмите «{1}».',
+                           source, tr('Синхронизировать трек')))
 
     def _finish_online_search(self, kind, data, path):
         if kind == 'online_versions':

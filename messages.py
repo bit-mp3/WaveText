@@ -188,9 +188,9 @@ MESSAGES = {
     'Текстовые файлы': ('Text files', 'Archivos de texto'),
     'Поиск версий текста…': ('Looking for lyric versions…', 'Buscando versiones de la letra…'),
     'Поиск текста онлайн…': ('Searching for lyrics online…', 'Buscando la letra en línea…'),
-    'Текст из {0} добавлен. Проверьте его и нажмите «Синхронизировать».': (
-        'Lyrics from {0} added. Review them and click Sync track.',
-        'Se añadió la letra de {0}. Revísala y pulsa Sincronizar pista.'),
+    'Текст из {0} добавлен. Проверьте его и нажмите «{1}».': (
+        'Lyrics from {0} added. Review them and click “{1}”.',
+        'Se añadió la letra de {0}. Revísala y pulsa «{1}».'),
     'Текст в онлайн-источниках не найден.': ('No lyrics found online.', 'No se encontró la letra en línea.'),
     'Текст не найден для «{0}».': ('No lyrics found for “{0}”.', 'No se encontró la letra de «{0}».'),
     'Текст найден. Выберите вариант.': ('Lyrics found. Choose a version.', 'Letra encontrada. Elige una versión.'),
