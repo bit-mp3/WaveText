@@ -7,7 +7,7 @@ The desktop project is [WaveText.Native](WaveText.Native/). The Python files, `S
 Install the .NET 10 SDK for Windows x64. From the repository root in PowerShell, run
 
 ```powershell
-dotnet publish WaveText.Native/WaveText.csproj -c Release -r win-x64 --self-contained true -p:NativeChecks=false -p:RestoreSources=https://api.nuget.org/v3/index.json -o dist/WaveText
+dotnet publish WaveText.Native/WaveText.csproj -c Release -r win-x64 --self-contained true -p:NativeChecks=false -p:DebugType=None -p:DebugSymbols=false -p:RestoreSources=https://api.nuget.org/v3/index.json -o dist/WaveText
 ```
 
 This command uses NuGet for the official runtime packs. The published desktop application includes the Windows Desktop runtime. The 2.0.0-preview.2 archive was built with SDK 10.0.405 and runtime 10.0.16. Exclude `WaveText.pdb` from the ZIP.
@@ -39,6 +39,6 @@ Verify each file with `Get-FileHash -Algorithm SHA256` before use.
 
 Publish to a different directory with `-p:NativeChecks=true`. Pass `--check`, the absolute path to a fresh `native-*` fixture folder and the absolute path to `Engines`. Use disposable copies only. The checks create and retime files in the fixture. The last line of `check.log` must read `PASS`.
 
-The fixture needs a `Music` subfolder with three or more tracks and a multi-line LRC for the first track, playing its second line at 3.1 seconds. To exercise both models and queue export, supply `speech.wav` in the fixture root, a copy as `Music/Voice.wav` and the matching `Music/Voice.txt` using the phrase from [Checks.cs](WaveText.Native/Checks.cs). An empty `docs-images` file enables localized editor snapshots. Leave out `real-check` to avoid reading the previous library.
+The fixture needs a `Music` subfolder with three or more tracks and a multi-line LRC for the first track, playing its second line at 3.1 seconds. To exercise both models and queue export, supply `speech.wav` in the fixture root, a copy as `Music/Voice.wav` and the matching `Music/Voice.txt` using the phrase from [Checks.cs](WaveText.Native/Checks.cs). For a localized screenshot, write `en`, `es` or `ru` to `docs-images` in a separate fixture. Use a matching demo library with localized filenames and lyrics in `Music`, `Música` or `Музыка` respectively. Leave out `real-check` to avoid reading the previous library.
 
 For distribution, publish again with checks disabled. Package the complete application folder, [notices](THIRD_PARTY.md) and licenses. Include no test profile, sample music, private paths or development tools.

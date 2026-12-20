@@ -75,7 +75,9 @@ public partial class Shell
             Assert(parsed.Count==2&&parsed[0].Text==marks[0].Text&&parsed[0].Times[1]==1740&&lrc.Contains("[00:10.00]<00:10.00>3")&&Lyrics.Stamp(59995)=="01:00.00","LRC word timing, countdown and rounding");
             var uncertain=Lyrics.Align("one two three",[new("one",100,500),new("three",900,1300)],1600);
             Assert(uncertain[0].Weak&&uncertain[0].Times[1]==500&&uncertain[0].ReviewWords.SequenceEqual(new[]{1})&&uncertain[0].ReviewHint!.Contains("two"),"uncertain word");
-            var demo=Path.Combine(dir,"Music");
+            string? docsLocale=File.Exists(Path.Combine(dir,"docs-images"))
+                ?File.ReadAllText(Path.Combine(dir,"docs-images")).Trim():null;
+            var demo=Path.Combine(dir,docsLocale switch{"es"=>"Música","ru"=>"Музыка",_=>"Music"});
             await OpenFolder(demo);
             for(int i=0;loading&&i<200;i++)await Task.Delay(60);
             Assert(current!=null&&songs.Count>=3&&player.Audio!=null,"scan and decode");
@@ -177,14 +179,12 @@ public partial class Shell
             await Task.Delay(280);Capture("editor");Log("editor");
             Width=670;Height=640;showEditor=true;SelectTab(0);await Task.Delay(300);Capture("narrow");
             Assert(right.IsVisible&&timeline.ActualHeight>=90&&save.IsVisible,"compact timing");
-            if(File.Exists(Path.Combine(dir,"docs-images"))){
+            if(docsLocale is "en" or "es" or "ru"){
                 Width=1280;Height=816;showEditor=true;
-                foreach(string language in new[]{"en","es","ru"}){
-                    Code=session.Language=language;
-                    Build();SelectTab(0);SelectSong(songs[0]);ShowSong();ShowTiming(true);Seek(3100);
-                    await Task.Delay(320);
-                    Capture("native-"+language);
-                }
+                Code=session.Language=docsLocale;
+                Build();SelectTab(0);SelectSong(songs[0]);ShowSong();ShowTiming(true);Seek(3100);
+                await Task.Delay(320);
+                Capture("native-"+docsLocale);
             }
             Width=1190;Height=798;showEditor=false;SelectTab(0);await Task.Delay(200);
             SelectTab(3);
