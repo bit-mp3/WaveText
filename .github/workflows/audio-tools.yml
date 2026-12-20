@@ -38,9 +38,9 @@ jobs:
             --enable-protocol=file,pipe --enable-muxer=wav,image2,null \
             --enable-encoder=pcm_s16le,png,wrapped_avframe --enable-zlib \
             --extra-cflags="-I$PWD/../zlib" --extra-ldflags="-L$PWD/../zlib" \
-            --enable-demuxer=aac,ac3,aiff,alac,amr,ape,asf,au,caf,dts,dsf,dsdiff,eac3,flac,matroska,mov,mp3,mpc,mpc8,ogg,oma,tta,wav,w64,wv,tak,mp4,mpegts \
-            --enable-decoder=aac,aac_latm,ac3,alac,als,ape,atrac3,atrac3p,dca,dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dsd_msbf_planar,eac3,flac,mlp,mp1,mp2,mp3,mp3float,mpc7,mpc8,opus,pcm_*,tak,truehd,tta,vorbis,wavpack,wmav1,wmav2,wmapro,wmalossless,mjpeg,png,bmp,webp,gif \
-            --enable-parser=aac,aac_latm,ac3,dca,flac,mpegaudio,opus,vorbis,mjpeg,png \
+            --enable-demuxer=aac,ac3,aiff,amr,ape,asf,au,caf,dts,dsf,iff,shn,eac3,flac,matroska,mov,mp3,mpc,mpc8,ogg,oma,tta,wav,w64,wv,tak,mpegts \
+            --enable-decoder=aac,aac_latm,ac3,alac,als,ape,atrac3,atrac3p,dca,dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dsd_msbf_planar,eac3,flac,mlp,mp1,mp2,mp3,mp3float,mpc7,mpc8,opus,shorten,speex,pcm_*,tak,truehd,tta,vorbis,wavpack,wmav1,wmav2,wmapro,wmalossless,mjpeg,png,bmp,webp,gif \
+            --enable-parser=aac,aac_latm,ac3,dca,flac,mpegaudio,opus,vorbis,mjpeg,png,shorten \
             --enable-filter=abuffer,abuffersink,anull,aresample,aformat,atrim,trim,format,null,scale,crop,buffer,buffersink
           make -j"$(nproc)" ffmpeg.exe ffprobe.exe
           cp ffmpeg.exe ffprobe.exe ../package/bin/
