@@ -1,0 +1,51 @@
+name: Build Windows audio tools
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  ffmpeg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install MinGW
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-win32
+      - name: Cross-compile FFmpeg 9.1 for local files
+        run: |
+          set -euxo pipefail
+          revision=74e4393595cf2b5857f0da925c4e0dd74ea306e5
+          git init ffmpeg
+          git -C ffmpeg fetch --depth 1 https://github.com/FFmpeg/FFmpeg.git "$revision"
+          git -C ffmpeg checkout --detach "$revision"
+          mkdir -p package/bin
+          git -C ffmpeg archive --prefix=ffmpeg-9.1/ --format=tar.gz -o ../package/ffmpeg-9.1.tar.gz HEAD
+          cp .github/workflows/audio-tools.yml ffmpeg/COPYING.LGPLv2.1 package/
+          git init zlib
+          git -C zlib fetch --depth 1 https://github.com/madler/zlib.git 99623ef7097352da7993ba614161fd6a311e046e
+          git -C zlib checkout --detach FETCH_HEAD
+          git -C zlib archive --prefix=zlib-1.4/ --format=tar.gz -o ../package/zlib-1.4.tar.gz HEAD
+          cp zlib/LICENSE package/zlib-LICENSE.txt
+          make -C zlib -f win32/Makefile.gcc PREFIX=x86_64-w64-mingw32- CC=x86_64-w64-mingw32-gcc-win32 libz.a
+          cd ffmpeg
+          ./configure --target-os=mingw32 --arch=x86_64 --enable-cross-compile \
+            --cross-prefix=x86_64-w64-mingw32- --cc=x86_64-w64-mingw32-gcc-win32 \
+            --disable-x86asm --disable-debug --disable-doc --disable-ffplay \
+            --disable-autodetect --disable-network --disable-avdevice --disable-everything \
+            --enable-protocol=file,pipe --enable-muxer=wav,image2,null \
+            --enable-encoder=pcm_s16le,png,wrapped_avframe --enable-zlib \
+            --extra-cflags="-I$PWD/../zlib" --extra-ldflags="-L$PWD/../zlib" \
+            --enable-demuxer=aac,ac3,aiff,alac,amr,ape,asf,au,caf,dts,dsf,dsdiff,eac3,flac,matroska,mov,mp3,mpc,mpc8,ogg,oma,tta,wav,w64,wv,tak,mp4,mpegts \
+            --enable-decoder=aac,aac_latm,ac3,alac,als,ape,atrac3,atrac3p,dca,dsd_lsbf,dsd_msbf,dsd_lsbf_planar,dsd_msbf_planar,eac3,flac,mlp,mp1,mp2,mp3,mp3float,mpc7,mpc8,opus,pcm_*,tak,truehd,tta,vorbis,wavpack,wmav1,wmav2,wmapro,wmalossless,mjpeg,png,bmp,webp,gif \
+            --enable-parser=aac,aac_latm,ac3,dca,flac,mpegaudio,opus,vorbis,mjpeg,png \
+            --enable-filter=abuffer,abuffersink,anull,aresample,aformat,atrim,trim,format,null,scale,crop,buffer,buffersink
+          make -j"$(nproc)" ffmpeg.exe ffprobe.exe
+          cp ffmpeg.exe ffprobe.exe ../package/bin/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: audio-tools
+          path: package
+          if-no-files-found: error
