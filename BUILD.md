@@ -1,56 +1,44 @@
-# Building WaveText on Windows
+# Build WaveText for Windows x64
 
-For the portable ZIP, see [Releases](https://github.com/bit-mp3/WaveText/releases). The instructions below are for working on the source code. The release was built on Windows x64 with CPython 3.10, Tk 8.6 and CPU inference.
+The desktop project is [WaveText.Native](WaveText.Native/). The Python files, `Start.cmd` and PyInstaller scripts at the repository root belong to [1.0.0](https://github.com/bit-mp3/WaveText/tree/v1.0.0). They do not build or launch the C# edition.
 
-## Run from source
+## Build the app
 
-Install 64-bit Python 3.10 or 3.11 with Tcl/Tk and the Python launcher. Open PowerShell in the repository root. You can run `Start.cmd` to create a virtual environment and start the editor, or use these commands.
-
-```powershell
-py -3.10 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe stroki.py
-```
-
-The source application downloads each alignment model on first use and caches it in `.models`. The portable ZIP already contains both models. Choose the interface language in the upper right. Set the song language independently next to **Model**.
-
-## Test
+Install the .NET 10 SDK for Windows x64. From the repository root in PowerShell, run
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+dotnet publish WaveText.Native/WaveText.csproj -c Release -r win-x64 --self-contained true -p:NativeChecks=false -p:RestoreSources=https://api.nuget.org/v3/index.json -o dist/WaveText
 ```
 
-These tests run without remote lyrics services or speech model downloads. They use local fixtures and check LRC text, timing, file protection, queue behavior, translations and preference persistence.
+This command uses NuGet for the official runtime packs. The published desktop application includes the Windows Desktop runtime. The 2.0.0-preview.2 archive was built with SDK 10.0.405 and runtime 10.0.16. Exclude `WaveText.pdb` from the ZIP.
 
-## Test an interface translation
+For a smaller developer build with .NET Desktop Runtime 10 installed, use `dotnet publish WaveText.Native/WaveText.csproj -c Release -o dist/WaveText`.
 
-The language menu uses the codes in `i18n.py`. The English and Spanish columns in `messages.py` share Russian source keys. Keep formatting fields such as `{0}` intact, and keep static labels unique within each language so live switching can identify them.
+## Supply the local engines
 
-Try all three languages in the editor, track queue and file manager. Switch languages with a paused queue, resume it, then reopen the app. Check the song language, model, selected tracks and draft before you restart. Check the interface language and restored folder afterwards.
+The simplest option is to verify the [Windows ZIP](https://github.com/bit-mp3/WaveText/releases/tag/v2.0.0-preview.2) with its SHA-256 file, then copy its entire `WaveText/Engines` directory to `dist/WaveText/Engines`. The app uses paths relative to its executable. Keep the third-party notices when packaging.
 
-## Build a portable release
+To assemble the same components individually, use these inputs.
 
-Use the same virtual environment. Pick an empty output directory so that a previous build is preserved.
+| Folder inside `Engines` | Inputs |
+| --- | --- |
+| `ffmpeg` | Run [Build Windows audio tools](.github/workflows/audio-tools.yml) manually in GitHub Actions. Extract the `audio-tools` artifact here. It contains `bin/ffmpeg.exe`, `bin/ffprobe.exe`, both source archives, notices and the build recipe. |
+| `whisper` | Extract `Release/whisper-cli.exe`, `whisper.dll` and all `ggml*.dll` from [whisper-bin-x64.zip, b5907](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907) into this directory. |
+| `whisper` | Use the Visual Studio 2022 x64 redistributable runtime. The archive uses the app-local VC143 CRT files `msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` and OpenMP `vcomp140.dll`. |
+| `whisper-model` | Use the multilingual [base](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin) and [small](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin) GGML models. |
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
-.\.venv\Scripts\python.exe scripts/prepare_models.py
-.\.venv\Scripts\python.exe -m PyInstaller --workpath build/pyinstaller --distpath build/windows Stroki.spec
-.\.venv\Scripts\python.exe scripts/package_windows.py build/windows/WaveText build/WaveText-1.0.0-vinyl-windows-x64.zip
-```
+Verify each file with `Get-FileHash -Algorithm SHA256` before use.
 
-The preparation script fetches the two revisions in [models.lock.json](models.lock.json) and checks each file against its SHA-256 digest. The packaging script checks the model files again, adds third-party notices, verifies the ZIP and writes a separate `.zip.sha256` file. It refuses to overwrite an existing ZIP.
+| File | SHA-256 |
+| --- | --- |
+| whisper-bin-x64.zip | `ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b` |
+| ggml-base.bin | `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe` |
+| ggml-small.bin | `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b` |
 
-Extract the archive into a new directory. Launch `WaveText.exe` next to `_internal`, open a folder of test tracks and try a local TXT with **Online lyrics** turned off. Verify that LRC files appear beside the recordings and existing LRC files stay intact.
+## Test separately
 
-## Verify a download
+Publish to a different directory with `-p:NativeChecks=true`. Pass `--check`, the absolute path to a fresh `native-*` fixture folder and the absolute path to `Engines`. Use disposable copies only. The checks create and retime files in the fixture. The last line of `check.log` must read `PASS`.
 
-In the directory containing the ZIP and the matching checksum file, run the following PowerShell commands.
+The fixture needs a `Music` subfolder with three or more tracks and a multi-line LRC for the first track, playing its second line at 3.1 seconds. To exercise both models and queue export, supply `speech.wav` in the fixture root, a copy as `Music/Voice.wav` and the matching `Music/Voice.txt` using the phrase from [Checks.cs](WaveText.Native/Checks.cs). An empty `docs-images` file enables localized editor snapshots. Leave out `real-check` to avoid reading the previous library.
 
-```powershell
-$zip = "WaveText-1.0.0-vinyl-windows-x64.zip"
-$expected = (Get-Content -LiteralPath "$zip.sha256" -First 1).Split(" ")[0]
-(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -eq $expected
-```
-
-The last command prints `True` for a match.
+For distribution, publish again with checks disabled. Package the complete application folder, [notices](THIRD_PARTY.md) and licenses. Include no test profile, sample music, private paths or development tools.

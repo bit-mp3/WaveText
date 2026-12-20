@@ -1,18 +1,20 @@
-# WaveText third-party components
+# WaveText 2.0.0-preview.2 third-party components
 
-The Windows archive includes the Python runtime, audio libraries and two local speech models. The components below retain their respective licenses. See the license files under `licenses` and `_internal` in the extracted folder.
+These components retain their respective licenses. The Windows ZIP includes license texts in `licenses` and `Engines/ffmpeg`.
 
-## Speech alignment
+## Desktop runtime
 
-- [OpenAI Whisper](https://github.com/openai/whisper) supplies the original speech models. WaveText uses the CTranslate2 conversions of [base](https://huggingface.co/Systran/faster-whisper-base/tree/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66) and [small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120) by SYSTRAN. The source repository records the file digests in `models.lock.json`.
-- [stable-ts](https://github.com/jianfch/stable-ts), [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [CTranslate2](https://github.com/OpenNMT/CTranslate2) perform alignment and inference.
-- [PyTorch](https://github.com/pytorch/pytorch), [TorchAudio](https://github.com/pytorch/audio), [NumPy](https://github.com/numpy/numpy), [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [Tokenizers](https://github.com/huggingface/tokenizers) provide supporting libraries.
+- [Microsoft .NET and Windows Desktop](https://github.com/dotnet/wpf) 10.0.16. See the .NET runtime and Windows Desktop license files and third-party notices under `licenses`.
+- [Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files) for x64. Microsoft VC143 CRT and OpenMP redistributable files accompany the speech engine under `Engines/whisper`.
 
-## Runtime and audio
+## Local audio and speech processing
 
-- [Python](https://www.python.org/), [Tcl/Tk](https://www.tcl.tk/) and [PyInstaller](https://github.com/pyinstaller/pyinstaller) provide the desktop runtime and packaging.
-- [PyAV](https://github.com/PyAV-Org/PyAV) handles audio decoding and resampling. Its Windows wheel includes shared [FFmpeg](https://ffmpeg.org/) libraries and codecs in `_internal/av.libs`. See [PyAV's build sources](https://github.com/PyAV-Org/pyav-ffmpeg) and [FFmpeg sources](https://ffmpeg.org/download.html).
+- WaveText runs FFmpeg and ffprobe as separate programs. The archive includes a local-file build of [FFmpeg 9.1](https://github.com/FFmpeg/FFmpeg/tree/74e4393595cf2b5857f0da925c4e0dd74ea306e5) with [zlib 1.4](https://github.com/madler/zlib/tree/99623ef7097352da7993ba614161fd6a311e046e). See `Engines/ffmpeg/COPYING.LGPLv2.1`, `zlib-LICENSE.txt`, the corresponding source archives and `audio-tools.yml` in the same folder. Replacement binaries go in `Engines/ffmpeg/bin`.
+- [whisper.cpp and ggml](https://github.com/ggml-org/whisper.cpp/tree/b5907) provide CPU speech recognition. See `licenses/whisper.cpp.txt`.
+- [OpenAI Whisper](https://github.com/openai/whisper) provides the multilingual base and small models in [GGML format](https://huggingface.co/ggerganov/whisper.cpp). See `licenses/whisper-models.txt`.
 
-## Online services
+## Optional online services
 
-LRCLIB, Lyrics.ovh, Better Lyrics, LyricsHub and Pesni.net are independent services. The release includes no music library, user accounts, API credentials or catalog of song lyrics.
+Lyrics searches use LRCLIB, Lyrics.ovh, Better Lyrics, LyricsHub and Pesni.net. FLAC search can query Internet Archive and Deezer. An explicit button opens Monochrome in a browser. These services operate independently. The application sends search terms or track metadata for online lookups. Local speech recognition does not upload the recording.
+
+The Windows package contains no music library, user accounts or song lyrics database.
